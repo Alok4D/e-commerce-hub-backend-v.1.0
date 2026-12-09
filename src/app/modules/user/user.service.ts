@@ -1,183 +1,137 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import httpStatus from 'http-status';
-import mongoose from 'mongoose';
-import config from '../../config';
+import QueryBuilder from '../../builder/QueryBuilder';
 import AppError from '../../errors/AppError';
-import { Admin } from '../Admin/admin.model';
-import { TFaculty } from '../Faculty/faculty.interface';
-import { Faculty } from '../Faculty/faculty.model';
-import { AcademicDepartment } from '../academicDepartment/academicDepartment.model';
-import { TStudent } from '../student/student.interface';
-import { Student } from '../student/student.model';
-import { AcademicSemester } from './../academicSemester/academicSemester.model';
-import { TUser } from './user.interface';
+import { UserSearchableFields } from './user.constant';
+import { TUserRole, TUserStatus } from './user.interface';
 import { User } from './user.model';
-import {
-  generateAdminId,
-  generateFacultyId,
-  generateStudentId,
-} from './user.utlis';
 
-const createStudentIntoDB = async (password: string, payload: TStudent) => {
-  // create a user object
-  const userData: Partial<TUser> = {};
-
-  //if password is not given , use deafult password
-  userData.password = password || (config.default_password as string);
-
-  //set student role
-  userData.role = 'student';
-
-  // find academic semester info
-  const admissionSemester = await AcademicSemester.findById(
-    payload.admissionSemester,
-  );
-
-  if (!admissionSemester) {
-    throw new AppError(400, 'Admission semester not found');
+const getMe = async (userId: string) => {
+  const user = await User.findById(userId);
+  if (!user || user.isDeleted) {
+    throw new AppError(httpStatus.NOT_FOUND, 'User not found!');
   }
-
-  const session = await mongoose.startSession();
-
-  try {
-    session.startTransaction();
-    //set  generated id
-    userData.id = await generateStudentId(admissionSemester);
-
-    // create a user (transaction-1)
-    const newUser = await User.create([userData], { session }); // array
-
-    //create a student
-    if (!newUser.length) {
-      throw new AppError(httpStatus.BAD_REQUEST, 'Failed to create user');
-    }
-    // set id , _id as user
-    payload.id = newUser[0].id;
-    payload.user = newUser[0]._id; //reference _id
-
-    // create a student (transaction-2)
-
-    const newStudent = await Student.create([payload], { session });
-
-    if (!newStudent.length) {
-      throw new AppError(httpStatus.BAD_REQUEST, 'Failed to create student');
-    }
-
-    await session.commitTransaction();
-    await session.endSession();
-
-    return newStudent;
-  } catch (err: any) {
-    await session.abortTransaction();
-    await session.endSession();
-    throw new Error(err);
-  }
+  return user;
 };
 
-const createFacultyIntoDB = async (password: string, payload: TFaculty) => {
-  // create a user object
-  const userData: Partial<TUser> = {};
-
-  //if password is not given , use deafult password
-  userData.password = password || (config.default_password as string);
-
-  //set student role
-  userData.role = 'faculty';
-
-  // find academic department info
-  const academicDepartment = await AcademicDepartment.findById(
-    payload.academicDepartment,
-  );
-
-  if (!academicDepartment) {
-    throw new AppError(400, 'Academic department not found');
+const updateMyProfile = async (
+  userId: string,
+  payload: { name?: string; phone?: string; avatar?: string },
+) => {
+  const user = await User.findById(userId);
+  if (!user || user.isDeleted) {
+    throw new AppError(httpStatus.NOT_FOUND, 'User not found!');
   }
 
-  const session = await mongoose.startSession();
+  const allowedUpdates: Record<string, unknown> = {};
+  if (payload.name !== undefined) allowedUpdates.name = payload.name;
+  if (payload.phone !== undefined) allowedUpdates.phone = payload.phone;
+  if (payload.avatar !== undefined) allowedUpdates.avatar = payload.avatar;
 
-  try {
-    session.startTransaction();
-    //set  generated id
-    userData.id = await generateFacultyId();
+  const updated = await User.findByIdAndUpdate(userId, allowedUpdates, {
+    new: true,
+    runValidators: true,
+  });
 
-    // create a user (transaction-1)
-    const newUser = await User.create([userData], { session }); // array
-
-    //create a faculty
-    if (!newUser.length) {
-      throw new AppError(httpStatus.BAD_REQUEST, 'Failed to create user');
-    }
-    // set id , _id as user
-    payload.id = newUser[0].id;
-    payload.user = newUser[0]._id; //reference _id
-
-    // create a faculty (transaction-2)
-
-    const newFaculty = await Faculty.create([payload], { session });
-
-    if (!newFaculty.length) {
-      throw new AppError(httpStatus.BAD_REQUEST, 'Failed to create faculty');
-    }
-
-    await session.commitTransaction();
-    await session.endSession();
-
-    return newFaculty;
-  } catch (err: any) {
-    await session.abortTransaction();
-    await session.endSession();
-    throw new Error(err);
-  }
+  return updated;
 };
 
-const createAdminIntoDB = async (password: string, payload: TFaculty) => {
-  // create a user object
-  const userData: Partial<TUser> = {};
+const getAllUsersFromDB = async (query: Record<string, unknown>) => {
+  const baseQuery = User.find({ isDeleted: false });
 
-  //if password is not given , use deafult password
-  userData.password = password || (config.default_password as string);
+  const userQuery = new QueryBuilder(baseQuery, query)
+    .search(UserSearchableFields)
+    .filter()
+    .sort()
+    .paginate()
+    .fields();
 
-  //set student role
-  userData.role = 'admin';
+  const data = await userQuery.modelQuery;
 
-  const session = await mongoose.startSession();
+  const countQuery = new QueryBuilder(User.find({ isDeleted: false }), query)
+    .search(UserSearchableFields)
+    .filter();
 
-  try {
-    session.startTransaction();
-    //set  generated id
-    userData.id = await generateAdminId();
+  const total = await User.countDocuments(countQuery.modelQuery.getFilter());
+  const page = Number(query.page) || 1;
+  const limit = Number(query.limit) || 10;
+  const totalPages = Math.ceil(total / limit) || 1;
 
-    // create a user (transaction-1)
-    const newUser = await User.create([userData], { session });
+  return {
+    meta: {
+      page,
+      limit,
+      total,
+      totalPages,
+    },
+    data,
+  };
+};
 
-    //create a admin
-    if (!newUser.length) {
-      throw new AppError(httpStatus.BAD_REQUEST, 'Failed to create admin');
-    }
-    // set id , _id as user
-    payload.id = newUser[0].id;
-    payload.user = newUser[0]._id; //reference _id
-
-    // create a admin (transaction-2)
-    const newAdmin = await Admin.create([payload], { session });
-
-    if (!newAdmin.length) {
-      throw new AppError(httpStatus.BAD_REQUEST, 'Failed to create admin');
-    }
-
-    await session.commitTransaction();
-    await session.endSession();
-
-    return newAdmin;
-  } catch (err: any) {
-    await session.abortTransaction();
-    await session.endSession();
-    throw new Error(err);
+const getSingleUserFromDB = async (id: string) => {
+  const user = await User.findById(id);
+  if (!user || user.isDeleted) {
+    throw new AppError(httpStatus.NOT_FOUND, 'User not found!');
   }
+  return user;
+};
+
+const changeUserStatus = async (
+  requesterId: string,
+  targetUserId: string,
+  payload: { status: TUserStatus },
+) => {
+  if (requesterId === targetUserId && payload.status === 'blocked') {
+    throw new AppError(
+      httpStatus.BAD_REQUEST,
+      'You cannot block your own admin account!',
+    );
+  }
+
+  const user = await User.findById(targetUserId);
+  if (!user || user.isDeleted) {
+    throw new AppError(httpStatus.NOT_FOUND, 'User not found!');
+  }
+
+  const updated = await User.findByIdAndUpdate(
+    targetUserId,
+    { status: payload.status },
+    { new: true, runValidators: true },
+  );
+
+  return updated;
+};
+
+const changeUserRole = async (
+  requesterId: string,
+  targetUserId: string,
+  payload: { role: TUserRole },
+) => {
+  if (requesterId === targetUserId && payload.role !== 'admin') {
+    throw new AppError(
+      httpStatus.BAD_REQUEST,
+      'You cannot demote your own admin role!',
+    );
+  }
+
+  const user = await User.findById(targetUserId);
+  if (!user || user.isDeleted) {
+    throw new AppError(httpStatus.NOT_FOUND, 'User not found!');
+  }
+
+  const updated = await User.findByIdAndUpdate(
+    targetUserId,
+    { role: payload.role },
+    { new: true, runValidators: true },
+  );
+
+  return updated;
 };
 
 export const UserServices = {
-  createStudentIntoDB,
-  createFacultyIntoDB,
-  createAdminIntoDB,
+  getMe,
+  updateMyProfile,
+  getAllUsersFromDB,
+  getSingleUserFromDB,
+  changeUserStatus,
+  changeUserRole,
 };

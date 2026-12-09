@@ -1,49 +1,88 @@
 import httpStatus from 'http-status';
-import { UserServices } from './user.service';
 import catchAsync from '../../utlis/catchAsync';
 import sendResponse from '../../utlis/sendResponse';
+import { UserServices } from './user.service';
 
-const createStudent = catchAsync(async (req, res) => {
-  const { password, student: studentData } = req.body;
-
-  const result = await UserServices.createStudentIntoDB(password, studentData);
+const getMe = catchAsync(async (req, res) => {
+  const result = await UserServices.getMe(req.user.userId);
 
   sendResponse(res, {
     statusCode: httpStatus.OK,
     success: true,
-    message: 'Student is created succesfully',
+    message: 'User profile retrieved successfully!',
     data: result,
   });
 });
 
-const createFaculty = catchAsync(async (req, res) => {
-  const { password, faculty: facultyData } = req.body;
-
-  const result = await UserServices.createFacultyIntoDB(password, facultyData);
+const updateMyProfile = catchAsync(async (req, res) => {
+  const result = await UserServices.updateMyProfile(req.user.userId, req.body);
 
   sendResponse(res, {
     statusCode: httpStatus.OK,
     success: true,
-    message: 'Faculty is created succesfully',
+    message: 'Profile updated successfully!',
     data: result,
   });
 });
 
-const createAdmin = catchAsync(async (req, res) => {
-  const { password, admin: adminData } = req.body;
-
-  const result = await UserServices.createAdminIntoDB(password, adminData);
+const getAllUsers = catchAsync(async (req, res) => {
+  const result = await UserServices.getAllUsersFromDB(req.query);
 
   sendResponse(res, {
     statusCode: httpStatus.OK,
     success: true,
-    message: 'Admin is created succesfully',
+    message: 'Users retrieved successfully!',
+    meta: result.meta,
+    data: result.data,
+  });
+});
+
+const getSingleUser = catchAsync(async (req, res) => {
+  const result = await UserServices.getSingleUserFromDB(req.params.id);
+
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'User retrieved successfully!',
+    data: result,
+  });
+});
+
+const changeStatus = catchAsync(async (req, res) => {
+  const result = await UserServices.changeUserStatus(
+    req.user.userId,
+    req.params.id,
+    req.body,
+  );
+
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'User status updated successfully!',
+    data: result,
+  });
+});
+
+const changeRole = catchAsync(async (req, res) => {
+  const result = await UserServices.changeUserRole(
+    req.user.userId,
+    req.params.id,
+    req.body,
+  );
+
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'User role updated successfully!',
     data: result,
   });
 });
 
 export const UserControllers = {
-  createStudent,
-  createFaculty,
-  createAdmin,
+  getMe,
+  updateMyProfile,
+  getAllUsers,
+  getSingleUser,
+  changeStatus,
+  changeRole,
 };

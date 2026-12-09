@@ -1,0 +1,35 @@
+"use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+const dotenv_1 = __importDefault(require("dotenv"));
+const path_1 = __importDefault(require("path"));
+dotenv_1.default.config({ path: path_1.default.join(process.cwd(), '.env') });
+exports.default = {
+    NODE_ENV: process.env.NODE_ENV || 'development',
+    port: process.env.PORT || '5000',
+    database_url: process.env.DATABASE_URL,
+    bcrypt_salt_rounds: Number(process.env.BCRYPT_SALT_ROUNDS || 12),
+    default_password: process.env.DEFAULT_PASS,
+    jwt_access_secret: process.env.JWT_ACCESS_SECRET,
+    jwt_refresh_secret: process.env.JWT_REFRESH_SECRET,
+    jwt_access_expires_in: process.env.JWT_ACCESS_EXPIRES_IN || '7d',
+    jwt_refresh_expires_in: process.env.JWT_REFRESH_EXPIRES_IN || '30d',
+    client_url: process.env.CLIENT_URL || 'http://localhost:3000',
+    google_client_id: process.env.GOOGLE_CLIENT_ID || '',
+    otp_expires_in_minutes: Number(process.env.OTP_EXPIRES_IN_MINUTES || 10),
+    email: {
+        host: process.env.EMAIL_HOST || 'smtp.gmail.com',
+        port: Number(process.env.EMAIL_PORT || 465),
+        user: process.env.EMAIL_USER || '',
+        pass: process.env.EMAIL_PASS || '',
+        from: process.env.EMAIL_FROM ||
+            `"Electro E-Commerce" <${process.env.EMAIL_USER || 'no-reply@electro.com'}>`,
+    },
+    super_admin: {
+        name: process.env.SUPER_ADMIN_NAME || 'Electro Super Admin',
+        email: process.env.SUPER_ADMIN_EMAIL || '',
+        password: process.env.SUPER_ADMIN_PASSWORD || '',
+    },
+};

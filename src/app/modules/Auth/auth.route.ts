@@ -1,11 +1,17 @@
 import express from 'express';
-import { USER_ROLE } from './../user/user.constant';
+import auth from '../../middlwares/auth';
+import validateRequest from '../../middlwares/validateRequest';
+import { USER_ROLE } from '../user/user.constant';
 import { AuthControllers } from './auth.controller';
 import { AuthValidation } from './auth.validation';
-import validateRequest from '../../middlwares/validateRequest';
-import auth from '../../middlwares/auth';
 
 const router = express.Router();
+
+router.post(
+  '/register',
+  validateRequest(AuthValidation.registerValidationSchema),
+  AuthControllers.registerUser,
+);
 
 router.post(
   '/login',
@@ -14,16 +20,48 @@ router.post(
 );
 
 router.post(
-  '/change-password',
-  auth(USER_ROLE.admin, USER_ROLE.faculty, USER_ROLE.student),
-  validateRequest(AuthValidation.changePasswordValidationSchema),
-  AuthControllers.changePassword,
+  '/google',
+  validateRequest(AuthValidation.googleLoginValidationSchema),
+  AuthControllers.googleLogin,
 );
 
 router.post(
   '/refresh-token',
   validateRequest(AuthValidation.refreshTokenValidationSchema),
   AuthControllers.refreshToken,
+);
+
+router.post('/logout', AuthControllers.logoutUser);
+
+router.post(
+  '/change-password',
+  auth(USER_ROLE.user, USER_ROLE.admin),
+  validateRequest(AuthValidation.changePasswordValidationSchema),
+  AuthControllers.changePassword,
+);
+
+router.post(
+  '/forgot-password',
+  validateRequest(AuthValidation.forgotPasswordValidationSchema),
+  AuthControllers.forgotPassword,
+);
+
+router.post(
+  '/resend-otp',
+  validateRequest(AuthValidation.resendOtpValidationSchema),
+  AuthControllers.resendOtp,
+);
+
+router.post(
+  '/verify-otp',
+  validateRequest(AuthValidation.verifyOtpValidationSchema),
+  AuthControllers.verifyOtp,
+);
+
+router.post(
+  '/reset-password',
+  validateRequest(AuthValidation.resetPasswordValidationSchema),
+  AuthControllers.resetPassword,
 );
 
 export const AuthRoutes = router;

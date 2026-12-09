@@ -1,34 +1,49 @@
+import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express, { Application, Request, Response } from 'express';
-import router from './app/routes';
+import config from './app/config';
 import globalErrorHandler from './app/middlwares/globalErrorHandler';
 import notFound from './app/middlwares/notFound';
-import cookieParser from 'cookie-parser';
+import router from './app/routes';
 
 const app: Application = express();
 
-//parsers
+const allowedOrigins = Array.from(
+  new Set(
+    [
+      config.client_url,
+      'http://localhost:3000',
+      'http://127.0.0.1:3000',
+    ].filter(Boolean),
+  ),
+);
+
+// Parsers
 app.use(express.json());
 app.use(cookieParser());
 app.use(
   cors({
-    origin: ['http://localhost:5173'],
+    origin: allowedOrigins,
+    credentials: true,
   }),
 );
 
-// application routes
+// Application routes
 app.use('/api/v1', router);
 
-const test = async (req: Request, res: Response) => {
-  const message = "🎓 University Management System";
-  res.send(message);
-};
+// Health check
+app.get('/', (_req: Request, res: Response) => {
+  res.status(200).json({
+    success: true,
+    message: 'Electro E-Commerce Hub API is running!',
+    version: '1.0.0',
+  });
+});
 
-app.get("/", test);
-
+// Global error handler
 app.use(globalErrorHandler);
 
-//Not Found
+// 404 Not Found
 app.use(notFound);
 
 export default app;

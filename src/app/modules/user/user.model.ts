@@ -1,72 +1,133 @@
-/* eslint-disable @typescript-eslint/no-this-alias */
 import bcrypt from 'bcrypt';
 import { Schema, model } from 'mongoose';
 import config from '../../config';
-import { TUser, UserModel } from './user.interface';
+import { AUTH_PROVIDER, USER_STATUS } from './user.constant';
+import { TResetOtp, TUser, UserModel } from './user.interface';
+
+const resetOtpSchema = new Schema<TResetOtp>(
+  {
+    hash: {
+      type: String,
+      default: null,
+    },
+    expiresAt: {
+      type: Date,
+      default: null,
+    },
+    attempts: {
+      type: Number,
+      default: 0,
+    },
+    lastSentAt: {
+      type: Date,
+      default: null,
+    },
+  },
+  { _id: false },
+);
+
 const userSchema = new Schema<TUser, UserModel>(
   {
-    id: {
+    name: {
       type: String,
-      required: true,
+      required: [true, 'Name is required'],
+      trim: true,
+    },
+    email: {
+      type: String,
+      required: [true, 'Email is required'],
       unique: true,
+      lowercase: true,
+      trim: true,
     },
     password: {
       type: String,
-      required: true,
-      select: 0,
+      select: false,
     },
-    needsPasswordChange: {
-      type: Boolean,
-      default: true,
+    phone: {
+      type: String,
+      trim: true,
     },
-    passwordChangedAt: {
-      type: Date,
+    avatar: {
+      type: String,
+      default: '',
     },
     role: {
       type: String,
-      enum: ['student', 'faculty', 'admin'],
+      enum: ['user', 'admin'],
+      default: 'user',
+    },
+    authProvider: {
+      type: String,
+      enum: AUTH_PROVIDER,
+      default: 'local',
+    },
+    googleId: {
+      type: String,
     },
     status: {
       type: String,
-      enum: ['in-progress', 'blocked'],
-      default: 'in-progress',
+      enum: USER_STATUS,
+      default: 'active',
+    },
+    isEmailVerified: {
+      type: Boolean,
+      default: false,
     },
     isDeleted: {
       type: Boolean,
       default: false,
     },
+    passwordChangedAt: {
+      type: Date,
+    },
+    resetOtp: {
+      type: resetOtpSchema,
+      select: false,
+      default: () => ({
+        hash: null,
+        expiresAt: null,
+        attempts: 0,
+        lastSentAt: null,
+      }),
+    },
   },
   {
     timestamps: true,
+    toJSON: {
+      transform(_doc, ret) {
+        const sanitized = ret as Record<string, unknown>;
+        delete sanitized.password;
+        delete sanitized.resetOtp;
+        delete sanitized.__v;
+        return sanitized;
+      },
+    },
   },
 );
 
+// Only hash password when it has been created or modified
 userSchema.pre('save', async function (next) {
-  // eslint-disable-next-line @typescript-eslint/no-this-alias
-  const user = this; // doc
-  // hashing password and save into DB
+  if (!this.isModified('password') || !this.password) {
+    return next();
+  }
 
-  user.password = await bcrypt.hash(
-    user.password,
+  this.password = await bcrypt.hash(
+    this.password,
     Number(config.bcrypt_salt_rounds),
   );
-
   next();
 });
 
-// set '' after saving password
-userSchema.post('save', function (doc, next) {
-  doc.password = '';
-  next();
-});
-
-userSchema.statics.isUserExistsByCustomId = async function (id: string) {
-  return await User.findOne({ id }).select('+password');
+userSchema.statics.isUserExistsByEmail = async function (email: string) {
+  return await User.findOne({ email: email.toLowerCase().trim() }).select(
+    '+password',
+  );
 };
 
 userSchema.statics.isPasswordMatched = async function (
-  plainTextPassword,
-  hashedPassword,
+  plainTextPassword: string,
+  hashedPassword: string,
 ) {
   return await bcrypt.compare(plainTextPassword, hashedPassword);
 };
@@ -75,8 +136,9 @@ userSchema.statics.isJWTIssuedBeforePasswordChanged = function (
   passwordChangedTimestamp: Date,
   jwtIssuedTimestamp: number,
 ) {
-  const passwordChangedTime =
-    new Date(passwordChangedTimestamp).getTime() / 1000;
+  const passwordChangedTime = Math.floor(
+    new Date(passwordChangedTimestamp).getTime() / 1000,
+  );
   return passwordChangedTime > jwtIssuedTimestamp;
 };
 

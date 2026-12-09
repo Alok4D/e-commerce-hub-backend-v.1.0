@@ -1,33 +1,41 @@
 import express from 'express';
-import { createAdminValidationSchema } from '../Admin/admin.validation';
-import { createFacultyValidationSchema } from '../Faculty/faculty.validation';
-import { createStudentValidationSchema } from './../student/student.validation';
-import { UserControllers } from './user.controller';
-import validateRequest from '../../middlwares/validateRequest';
 import auth from '../../middlwares/auth';
+import validateRequest from '../../middlwares/validateRequest';
 import { USER_ROLE } from './user.constant';
+import { UserControllers } from './user.controller';
+import { UserValidation } from './user.validation';
 
 const router = express.Router();
 
-router.post(
-  '/create-student',
+router.get(
+  '/me',
+  auth(USER_ROLE.user, USER_ROLE.admin),
+  UserControllers.getMe,
+);
+
+router.patch(
+  '/me',
+  auth(USER_ROLE.user, USER_ROLE.admin),
+  validateRequest(UserValidation.updateProfileValidationSchema),
+  UserControllers.updateMyProfile,
+);
+
+router.get('/', auth(USER_ROLE.admin), UserControllers.getAllUsers);
+
+router.get('/:id', auth(USER_ROLE.admin), UserControllers.getSingleUser);
+
+router.patch(
+  '/:id/status',
   auth(USER_ROLE.admin),
-  validateRequest(createStudentValidationSchema),
-  UserControllers.createStudent,
+  validateRequest(UserValidation.changeStatusValidationSchema),
+  UserControllers.changeStatus,
 );
 
-router.post(
-  '/create-faculty',
-  // auth(USER_ROLE.admin),
-  validateRequest(createFacultyValidationSchema),
-  UserControllers.createFaculty,
-);
-
-router.post(
-  '/create-admin',
-  // auth(USER_ROLE.admin),
-  validateRequest(createAdminValidationSchema),
-  UserControllers.createAdmin,
+router.patch(
+  '/:id/role',
+  auth(USER_ROLE.admin),
+  validateRequest(UserValidation.changeRoleValidationSchema),
+  UserControllers.changeRole,
 );
 
 export const UserRoutes = router;
