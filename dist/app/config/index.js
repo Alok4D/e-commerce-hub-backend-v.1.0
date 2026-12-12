@@ -17,6 +17,7 @@ exports.default = {
     jwt_access_expires_in: process.env.JWT_ACCESS_EXPIRES_IN || '7d',
     jwt_refresh_expires_in: process.env.JWT_REFRESH_EXPIRES_IN || '30d',
     client_url: process.env.CLIENT_URL || 'http://localhost:3000',
+    firebase_project_id: process.env.FIREBASE_PROJECT_ID || 'ai-metadata-generator-ce367',
     google_client_id: process.env.GOOGLE_CLIENT_ID || '',
     otp_expires_in_minutes: Number(process.env.OTP_EXPIRES_IN_MINUTES || 10),
     email: {

@@ -24,9 +24,77 @@ const createToken = (jwtPayload, secret, expiresIn) => {
     });
 };
 exports.createToken = createToken;
+const FIREBASE_CERTS_URL = 'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
+let cachedFirebaseCerts = {};
+let firebaseCertsExpiresAt = 0;
+const getFirebasePublicCerts = () => __awaiter(void 0, void 0, void 0, function* () {
+    if (Date.now() < firebaseCertsExpiresAt && Object.keys(cachedFirebaseCerts).length > 0) {
+        return cachedFirebaseCerts;
+    }
+    const response = yield fetch(FIREBASE_CERTS_URL);
+    if (!response.ok) {
+        throw new AppError_1.default(http_status_1.default.BAD_GATEWAY, 'Failed to fetch Firebase public verification certificates.');
+    }
+    const certs = (yield response.json());
+    const cacheControl = response.headers.get('cache-control') || '';
+    const maxAgeMatch = cacheControl.match(/max-age=(\d+)/i);
+    const maxAgeSeconds = maxAgeMatch ? Number(maxAgeMatch[1]) : 3600;
+    cachedFirebaseCerts = certs;
+    firebaseCertsExpiresAt = Date.now() + maxAgeSeconds * 1000;
+    return certs;
+});
+const verifyFirebaseIdToken = (idToken, projectId) => __awaiter(void 0, void 0, void 0, function* () {
+    var _a, _b;
+    const decodedComplete = jsonwebtoken_1.default.decode(idToken, { complete: true });
+    const kid = (_a = decodedComplete === null || decodedComplete === void 0 ? void 0 : decodedComplete.header) === null || _a === void 0 ? void 0 : _a.kid;
+    if (!kid || ((_b = decodedComplete === null || decodedComplete === void 0 ? void 0 : decodedComplete.header) === null || _b === void 0 ? void 0 : _b.alg) !== 'RS256') {
+        throw new AppError_1.default(http_status_1.default.UNAUTHORIZED, 'Invalid Firebase authentication token header!');
+    }
+    let certs = yield getFirebasePublicCerts();
+    let publicCert = certs[kid];
+    // Refresh certs once if key rotated recently
+    if (!publicCert) {
+        firebaseCertsExpiresAt = 0;
+        certs = yield getFirebasePublicCerts();
+        publicCert = certs[kid];
+    }
+    if (!publicCert) {
+        throw new AppError_1.default(http_status_1.default.UNAUTHORIZED, 'Unrecognized Firebase token signing key!');
+    }
+    const verified = jsonwebtoken_1.default.verify(idToken, publicCert, {
+        algorithms: ['RS256'],
+        issuer: `https://securetoken.google.com/${projectId}`,
+        audience: projectId,
+    });
+    if (!verified.sub || !verified.email) {
+        throw new AppError_1.default(http_status_1.default.UNAUTHORIZED, 'Firebase account email is missing from token!');
+    }
+    return {
+        googleId: verified.user_id || verified.sub,
+        email: verified.email.toLowerCase().trim(),
+        name: verified.name || verified.email.split('@')[0],
+        avatar: verified.picture || '',
+        emailVerified: Boolean(verified.email_verified),
+    };
+});
 const verifyGoogleIdToken = (idToken) => __awaiter(void 0, void 0, void 0, function* () {
+    const unverifiedPayload = jsonwebtoken_1.default.decode(idToken);
+    const issuer = (unverifiedPayload === null || unverifiedPayload === void 0 ? void 0 : unverifiedPayload.iss) || '';
+    // Support Firebase Auth Google Sign-In tokens (securetoken.google.com/<projectId>)
+    if (issuer.startsWith('https://securetoken.google.com/') &&
+        config_1.default.firebase_project_id) {
+        try {
+            return yield verifyFirebaseIdToken(idToken, config_1.default.firebase_project_id);
+        }
+        catch (err) {
+            if (err instanceof AppError_1.default)
+                throw err;
+            throw new AppError_1.default(http_status_1.default.UNAUTHORIZED, 'Failed to verify Firebase Google Sign-In token!');
+        }
+    }
+    // Fallback: direct Google Identity Services (accounts.google.com) ID token
     if (!config_1.default.google_client_id) {
-        throw new AppError_1.default(http_status_1.default.SERVICE_UNAVAILABLE, 'GOOGLE_CLIENT_ID is not configured on the server.');
+        throw new AppError_1.default(http_status_1.default.SERVICE_UNAVAILABLE, 'Google authentication is not configured for this token issuer.');
     }
     const client = new google_auth_library_1.OAuth2Client(config_1.default.google_client_id);
     try {
