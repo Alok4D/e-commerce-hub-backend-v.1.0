@@ -18,10 +18,22 @@ const brand_model_1 = require("../Brand/brand.model");
 const category_model_1 = require("../Category/category.model");
 const product_model_1 = require("../Product/product.model");
 const storefrontBanner_model_1 = require("./storefrontBanner.model");
+const storefrontSetting_model_1 = require("./storefrontSetting.model");
 const AppError_1 = __importDefault(require("../../errors/AppError"));
+const getOrCreateSettings = () => __awaiter(void 0, void 0, void 0, function* () {
+    let setting = yield storefrontSetting_model_1.StorefrontSetting.findOne({ key: 'default' });
+    if (!setting) {
+        setting = yield storefrontSetting_model_1.StorefrontSetting.create({
+            key: 'default',
+            heroVariant: 'both',
+        });
+    }
+    return setting;
+});
 const getHomeStorefrontData = () => __awaiter(void 0, void 0, void 0, function* () {
-    const [banners, categories, brands, publishedProducts] = yield Promise.all([
+    const [banners, setting, categories, brands, publishedProducts] = yield Promise.all([
         storefrontBanner_model_1.StorefrontBanner.find({ isActive: true }).sort({ sortOrder: 1 }),
+        getOrCreateSettings(),
         category_model_1.Category.find({ isDeleted: false }).sort({ sortOrder: 1 }),
         brand_model_1.Brand.find({ isDeleted: false, isActive: true }).sort({ createdAt: 1 }),
         product_model_1.Product.find({ isDeleted: false, status: 'published' })
@@ -32,6 +44,9 @@ const getHomeStorefrontData = () => __awaiter(void 0, void 0, void 0, function* 
     const bySection = (key) => publishedProducts.filter((p) => p.homeSections.includes(key));
     return {
         banners,
+        settings: {
+            heroVariant: setting.heroVariant,
+        },
         categories,
         brands,
         sections: {
@@ -46,6 +61,30 @@ const getHomeStorefrontData = () => __awaiter(void 0, void 0, void 0, function* 
         },
     };
 });
+const getAdminStorefrontData = () => __awaiter(void 0, void 0, void 0, function* () {
+    const [banners, setting] = yield Promise.all([
+        storefrontBanner_model_1.StorefrontBanner.find().sort({ slot: 1, sortOrder: 1, createdAt: 1 }),
+        getOrCreateSettings(),
+    ]);
+    return {
+        banners,
+        settings: {
+            heroVariant: setting.heroVariant,
+        },
+    };
+});
+const updateSettings = (heroVariant) => __awaiter(void 0, void 0, void 0, function* () {
+    const updated = yield storefrontSetting_model_1.StorefrontSetting.findOneAndUpdate({ key: 'default' }, { $set: { heroVariant } }, { upsert: true, new: true, runValidators: true });
+    return {
+        heroVariant: updated.heroVariant,
+    };
+});
+const createBanner = (payload) => __awaiter(void 0, void 0, void 0, function* () {
+    var _a;
+    const key = ((_a = payload.key) === null || _a === void 0 ? void 0 : _a.trim()) ||
+        `${payload.slot || 'hero'}-${Date.now().toString(36)}`;
+    return storefrontBanner_model_1.StorefrontBanner.create(Object.assign(Object.assign({}, payload), { key }));
+});
 const updateBanner = (id, payload) => __awaiter(void 0, void 0, void 0, function* () {
     const existing = yield storefrontBanner_model_1.StorefrontBanner.findById(id);
     if (!existing) {
@@ -56,7 +95,18 @@ const updateBanner = (id, payload) => __awaiter(void 0, void 0, void 0, function
         runValidators: true,
     });
 });
+const deleteBanner = (id) => __awaiter(void 0, void 0, void 0, function* () {
+    const existing = yield storefrontBanner_model_1.StorefrontBanner.findByIdAndDelete(id);
+    if (!existing) {
+        throw new AppError_1.default(http_status_1.default.NOT_FOUND, 'Storefront banner not found!');
+    }
+    return null;
+});
 exports.StorefrontServices = {
     getHomeStorefrontData,
+    getAdminStorefrontData,
+    updateSettings,
+    createBanner,
     updateBanner,
+    deleteBanner,
 };

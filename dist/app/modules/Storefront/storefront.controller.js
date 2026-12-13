@@ -26,6 +26,33 @@ const getHomeStorefrontData = (0, catchAsync_1.default)((_req, res) => __awaiter
         data: result,
     });
 }));
+const getAdminStorefrontData = (0, catchAsync_1.default)((_req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    const result = yield storefront_service_1.StorefrontServices.getAdminStorefrontData();
+    (0, sendResponse_1.default)(res, {
+        statusCode: http_status_1.default.OK,
+        success: true,
+        message: 'Admin storefront banners & settings retrieved!',
+        data: result,
+    });
+}));
+const updateSettings = (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    const result = yield storefront_service_1.StorefrontServices.updateSettings(req.body.heroVariant);
+    (0, sendResponse_1.default)(res, {
+        statusCode: http_status_1.default.OK,
+        success: true,
+        message: 'Active banner variant updated successfully!',
+        data: result,
+    });
+}));
+const createBanner = (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    const result = yield storefront_service_1.StorefrontServices.createBanner(req.body);
+    (0, sendResponse_1.default)(res, {
+        statusCode: http_status_1.default.CREATED,
+        success: true,
+        message: 'Storefront banner created successfully!',
+        data: result,
+    });
+}));
 const updateBanner = (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
     const result = yield storefront_service_1.StorefrontServices.updateBanner(req.params.id, req.body);
     (0, sendResponse_1.default)(res, {
@@ -35,7 +62,20 @@ const updateBanner = (0, catchAsync_1.default)((req, res) => __awaiter(void 0, v
         data: result,
     });
 }));
+const deleteBanner = (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    yield storefront_service_1.StorefrontServices.deleteBanner(req.params.id);
+    (0, sendResponse_1.default)(res, {
+        statusCode: http_status_1.default.OK,
+        success: true,
+        message: 'Storefront banner deleted successfully!',
+        data: null,
+    });
+}));
 exports.StorefrontControllers = {
     getHomeStorefrontData,
+    getAdminStorefrontData,
+    updateSettings,
+    createBanner,
     updateBanner,
+    deleteBanner,
 };

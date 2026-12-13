@@ -6,7 +6,16 @@ const storefrontBannerSchema = new mongoose_1.Schema({
     key: { type: String, required: true, unique: true, trim: true },
     slot: {
         type: String,
-        enum: ['hero', 'dual', 'super-value', 'showcase', 'qled'],
+        enum: [
+            'hero',
+            'dual',
+            'super-value',
+            'showcase',
+            'qled',
+            'home6-hero',
+            'home6-spotlight',
+            'home6-bento',
+        ],
         required: true,
     },
     title: { type: String, required: true },

@@ -23,6 +23,7 @@ const coupon_model_1 = require("../modules/Coupon/coupon.model");
 const product_model_1 = require("../modules/Product/product.model");
 const review_model_1 = require("../modules/Review/review.model");
 const storefrontBanner_model_1 = require("../modules/Storefront/storefrontBanner.model");
+const storefrontSetting_model_1 = require("../modules/Storefront/storefrontSetting.model");
 const SEED_CATEGORIES = [
     {
         name: 'Accessories',
@@ -320,8 +321,94 @@ const SEED_BANNERS = [
         sortOrder: 9,
         isActive: true,
     },
+    {
+        key: 'home6-hero-1',
+        slot: 'home6-hero',
+        title: 'VR GLASSES',
+        subtitle: 'Stay connected to the world you love with all-day wireless\nBeats Flex earphones.',
+        accentWord: 'NEW ARRIVALS',
+        accentColor: '#f03333',
+        ctaLabel: 'Learn more',
+        ctaHref: '/shop',
+        image: '/images/home6-showcase/slider6-2.jpg',
+        sortOrder: 10,
+        isActive: true,
+    },
+    {
+        key: 'home6-hero-2',
+        slot: 'home6-hero',
+        title: 'EARPHONES',
+        subtitle: 'Stay connected to the world you love with all-day wireless\nBeats Flex earphones.',
+        accentWord: 'READY WIRELESS',
+        accentColor: '#f03333',
+        ctaLabel: 'Learn more',
+        ctaHref: '/shop',
+        image: '/images/home6-showcase/slider6-1.jpg',
+        sortOrder: 11,
+        isActive: true,
+    },
+    {
+        key: 'home6-spotlight',
+        slot: 'home6-spotlight',
+        title: 'Redmi 9',
+        subtitle: 'AI quad camera | 6.53″ FHD+ display',
+        ctaLabel: 'Shop now',
+        ctaHref: '/shop',
+        image: '/images/home6-showcase/img6-1.jpg',
+        sortOrder: 12,
+        isActive: true,
+    },
+    {
+        key: 'home6-bento-1',
+        slot: 'home6-bento',
+        title: 'Samsung Galaxy',
+        subtitle: '$399',
+        accentWord: 'FROM',
+        ctaLabel: 'Shop now',
+        ctaHref: '/shop?brand=samsung',
+        image: '/images/home6-showcase/img6-2.jpg',
+        sortOrder: 13,
+        isActive: true,
+    },
+    {
+        key: 'home6-bento-2',
+        slot: 'home6-bento',
+        title: 'Suface Gent 3',
+        subtitle: '$399',
+        accentWord: 'FROM',
+        ctaLabel: 'Shop now',
+        ctaHref: '/category/computer-laptop',
+        image: '/images/home6-showcase/img6-3.jpg',
+        sortOrder: 14,
+        isActive: true,
+    },
+    {
+        key: 'home6-bento-3',
+        slot: 'home6-bento',
+        title: 'LG Qled Television',
+        subtitle: '$399',
+        accentWord: 'FROM',
+        ctaLabel: 'Shop now',
+        ctaHref: '/category/televisions',
+        image: '/images/home6-showcase/img6-4.jpg',
+        sortOrder: 15,
+        isActive: true,
+    },
+    {
+        key: 'home6-bento-4',
+        slot: 'home6-bento',
+        title: 'X-Box Controller',
+        subtitle: '$399',
+        accentWord: 'FROM',
+        ctaLabel: 'Shop now',
+        ctaHref: '/category/game-video',
+        image: '/images/home6-showcase/img6-5.jpg',
+        sortOrder: 16,
+        isActive: true,
+    },
 ];
 const seedStorefront = () => __awaiter(void 0, void 0, void 0, function* () {
+    yield storefrontSetting_model_1.StorefrontSetting.updateOne({ key: 'default' }, { $setOnInsert: { key: 'default', heroVariant: 'both' } }, { upsert: true });
     for (const cat of SEED_CATEGORIES) {
         yield category_model_1.Category.updateOne({ slug: cat.slug }, { $setOnInsert: cat }, { upsert: true });
     }

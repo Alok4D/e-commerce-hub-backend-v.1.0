@@ -1,8 +1,18 @@
 import { Schema, model } from 'mongoose';
 
+export type TBannerSlot =
+  | 'hero'
+  | 'dual'
+  | 'super-value'
+  | 'showcase'
+  | 'qled'
+  | 'home6-hero'
+  | 'home6-spotlight'
+  | 'home6-bento';
+
 export interface TStorefrontBanner {
   key: string;
-  slot: 'hero' | 'dual' | 'super-value' | 'showcase' | 'qled';
+  slot: TBannerSlot;
   title: string;
   subtitle?: string;
   accentWord?: string;
@@ -19,7 +29,16 @@ const storefrontBannerSchema = new Schema<TStorefrontBanner>(
     key: { type: String, required: true, unique: true, trim: true },
     slot: {
       type: String,
-      enum: ['hero', 'dual', 'super-value', 'showcase', 'qled'],
+      enum: [
+        'hero',
+        'dual',
+        'super-value',
+        'showcase',
+        'qled',
+        'home6-hero',
+        'home6-spotlight',
+        'home6-bento',
+      ],
       required: true,
     },
     title: { type: String, required: true },

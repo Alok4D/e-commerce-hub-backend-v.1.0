@@ -13,6 +13,36 @@ const getHomeStorefrontData = catchAsync(async (_req, res) => {
   });
 });
 
+const getAdminStorefrontData = catchAsync(async (_req, res) => {
+  const result = await StorefrontServices.getAdminStorefrontData();
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'Admin storefront banners & settings retrieved!',
+    data: result,
+  });
+});
+
+const updateSettings = catchAsync(async (req, res) => {
+  const result = await StorefrontServices.updateSettings(req.body.heroVariant);
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'Active banner variant updated successfully!',
+    data: result,
+  });
+});
+
+const createBanner = catchAsync(async (req, res) => {
+  const result = await StorefrontServices.createBanner(req.body);
+  sendResponse(res, {
+    statusCode: httpStatus.CREATED,
+    success: true,
+    message: 'Storefront banner created successfully!',
+    data: result,
+  });
+});
+
 const updateBanner = catchAsync(async (req, res) => {
   const result = await StorefrontServices.updateBanner(req.params.id, req.body);
   sendResponse(res, {
@@ -23,7 +53,21 @@ const updateBanner = catchAsync(async (req, res) => {
   });
 });
 
+const deleteBanner = catchAsync(async (req, res) => {
+  await StorefrontServices.deleteBanner(req.params.id);
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'Storefront banner deleted successfully!',
+    data: null,
+  });
+});
+
 export const StorefrontControllers = {
   getHomeStorefrontData,
+  getAdminStorefrontData,
+  updateSettings,
+  createBanner,
   updateBanner,
+  deleteBanner,
 };
