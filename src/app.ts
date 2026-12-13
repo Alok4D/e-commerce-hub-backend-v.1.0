@@ -8,14 +8,18 @@ import router from './app/routes';
 
 const app: Application = express();
 
+const envOrigins = (config.client_url || '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+
 const allowedOrigins = Array.from(
-  new Set(
-    [
-      config.client_url,
-      'http://localhost:3000',
-      'http://127.0.0.1:3000',
-    ].filter(Boolean),
-  ),
+  new Set([
+    ...envOrigins,
+    'https://e-commerce-hub-frontend-v10.vercel.app',
+    'http://localhost:3000',
+    'http://127.0.0.1:3000',
+  ]),
 );
 
 // Parsers
@@ -23,7 +27,17 @@ app.use(express.json());
 app.use(cookieParser());
 app.use(
   cors({
-    origin: allowedOrigins,
+    origin: (origin, callback) => {
+      if (
+        !origin ||
+        allowedOrigins.includes(origin) ||
+        /^https:\/\/e-commerce-hub-frontend.*\.vercel\.app$/i.test(origin)
+      ) {
+        callback(null, true);
+        return;
+      }
+      callback(new Error(`Origin ${origin} not allowed by CORS`));
+    },
     credentials: true,
   }),
 );

@@ -11,16 +11,29 @@ const globalErrorHandler_1 = __importDefault(require("./app/middlwares/globalErr
 const notFound_1 = __importDefault(require("./app/middlwares/notFound"));
 const routes_1 = __importDefault(require("./app/routes"));
 const app = (0, express_1.default)();
+const envOrigins = (config_1.default.client_url || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
 const allowedOrigins = Array.from(new Set([
-    config_1.default.client_url,
+    ...envOrigins,
+    'https://e-commerce-hub-frontend-v10.vercel.app',
     'http://localhost:3000',
     'http://127.0.0.1:3000',
-].filter(Boolean)));
+]));
 // Parsers
 app.use(express_1.default.json());
 app.use((0, cookie_parser_1.default)());
 app.use((0, cors_1.default)({
-    origin: allowedOrigins,
+    origin: (origin, callback) => {
+        if (!origin ||
+            allowedOrigins.includes(origin) ||
+            /^https:\/\/e-commerce-hub-frontend.*\.vercel\.app$/i.test(origin)) {
+            callback(null, true);
+            return;
+        }
+        callback(new Error(`Origin ${origin} not allowed by CORS`));
+    },
     credentials: true,
 }));
 // Application routes
