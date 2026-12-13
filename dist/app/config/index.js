@@ -23,8 +23,8 @@ exports.default = {
     email: {
         host: process.env.EMAIL_HOST || 'smtp.gmail.com',
         port: Number(process.env.EMAIL_PORT || 465),
-        user: process.env.EMAIL_USER || '',
-        pass: process.env.EMAIL_PASS || '',
+        user: (process.env.EMAIL_USER || '').trim(),
+        pass: (process.env.EMAIL_PASS || '').replace(/\s+/g, ''),
         from: process.env.EMAIL_FROM ||
             `"Electro E-Commerce" <${process.env.EMAIL_USER || 'no-reply@electro.com'}>`,
     },
