@@ -5,6 +5,7 @@ import { USER_ROLE } from './user.constant';
 export type TUserRole = keyof typeof USER_ROLE;
 export type TUserStatus = 'active' | 'blocked';
 export type TAuthProvider = 'local' | 'google';
+export type TGender = 'Male' | 'Female' | 'Other';
 
 export interface TResetOtp {
   hash?: string | null;
@@ -20,6 +21,10 @@ export interface TUser {
   password?: string;
   phone?: string;
   avatar?: string;
+  gender?: TGender;
+  dateOfBirth?: string;
+  memberTier?: string;
+  points?: number;
   role: TUserRole;
   authProvider: TAuthProvider;
   googleId?: string;
@@ -27,6 +32,7 @@ export interface TUser {
   isEmailVerified: boolean;
   isDeleted: boolean;
   passwordChangedAt?: Date;
+  tokensInvalidBefore?: Date;
   resetOtp?: TResetOtp;
   createdAt?: Date;
   updatedAt?: Date;

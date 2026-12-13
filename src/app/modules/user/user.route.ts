@@ -20,6 +20,18 @@ router.patch(
   UserControllers.updateMyProfile,
 );
 
+router.post(
+  '/logout-all',
+  auth(USER_ROLE.user, USER_ROLE.admin),
+  UserControllers.logoutAll,
+);
+
+router.delete(
+  '/me',
+  auth(USER_ROLE.user, USER_ROLE.admin),
+  UserControllers.deleteMe,
+);
+
 router.get('/', auth(USER_ROLE.admin), UserControllers.getAllUsers);
 
 router.get('/:id', auth(USER_ROLE.admin), UserControllers.getSingleUser);

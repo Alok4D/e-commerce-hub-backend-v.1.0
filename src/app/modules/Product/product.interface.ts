@@ -1,0 +1,50 @@
+import { Types } from 'mongoose';
+
+export type THomeSectionKey =
+  | 'deals'
+  | 'latest'
+  | 'top-rating'
+  | 'best-selling'
+  | 'laptops'
+  | 'mobiles'
+  | 'tv-theater'
+  | 'hot-accessories';
+
+export interface TProduct {
+  _id?: Types.ObjectId;
+  sku: string;
+  title: string;
+  slug: string;
+  category: Types.ObjectId;
+  subcategory?: string;
+  brand: Types.ObjectId;
+  sellerName: string;
+  verifiedSeller: boolean;
+  regularPrice: number;
+  salePrice?: number;
+  effectivePrice: number;
+  priceRangeText?: string;
+  discountBadge?: string;
+  stock: number;
+  outOfStock: boolean;
+  moq: number;
+  warranty: string;
+  frontImage: string;
+  backImage: string;
+  images: string[];
+  description: string;
+  specs: string[];
+  tags: string[];
+  colors: string[];
+  storageOptions: string[];
+  homeSections: THomeSectionKey[];
+  dealEndsAt?: Date;
+  rating: number;
+  reviewsCount: number;
+  popularity: number;
+  status: 'published' | 'draft';
+  isHot: boolean;
+  isDeleted: boolean;
+  createdAt?: Date;
+  updatedAt?: Date;
+}

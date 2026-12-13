@@ -16,6 +16,7 @@ const mongoose_1 = __importDefault(require("mongoose"));
 const app_1 = __importDefault(require("./app"));
 const config_1 = __importDefault(require("./app/config"));
 const seedAdmin_1 = __importDefault(require("./app/DB/seedAdmin"));
+const seedStorefront_1 = require("./app/DB/seedStorefront");
 let server;
 function main() {
     return __awaiter(this, void 0, void 0, function* () {
@@ -23,6 +24,7 @@ function main() {
             yield mongoose_1.default.connect(config_1.default.database_url);
             console.log('Connected to MongoDB Atlas successfully.');
             yield (0, seedAdmin_1.default)();
+            yield (0, seedStorefront_1.seedStorefront)();
             server = app_1.default.listen(config_1.default.port, () => {
                 console.log(`Electro E-Commerce Hub backend is listening on port ${config_1.default.port}`);
             });

@@ -52,6 +52,10 @@ const auth = (...requiredRoles) => {
             user_model_1.User.isJWTIssuedBeforePasswordChanged(user.passwordChangedAt, iat)) {
             throw new AppError_1.default(http_status_1.default.UNAUTHORIZED, 'Password was recently changed. Please log in again!');
         }
+        if (user.tokensInvalidBefore &&
+            user_model_1.User.isJWTIssuedBeforePasswordChanged(user.tokensInvalidBefore, iat)) {
+            throw new AppError_1.default(http_status_1.default.UNAUTHORIZED, 'Session was logged out from all devices. Please sign in again!');
+        }
         if (requiredRoles.length > 0 && !requiredRoles.includes(user.role)) {
             throw new AppError_1.default(http_status_1.default.FORBIDDEN, 'You do not have permission to perform this action!');
         }

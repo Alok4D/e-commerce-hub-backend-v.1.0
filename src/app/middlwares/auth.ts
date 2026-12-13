@@ -65,6 +65,19 @@ const auth = (...requiredRoles: TUserRole[]) => {
       );
     }
 
+    if (
+      user.tokensInvalidBefore &&
+      User.isJWTIssuedBeforePasswordChanged(
+        user.tokensInvalidBefore,
+        iat as number,
+      )
+    ) {
+      throw new AppError(
+        httpStatus.UNAUTHORIZED,
+        'Session was logged out from all devices. Please sign in again!',
+      );
+    }
+
     if (requiredRoles.length > 0 && !requiredRoles.includes(user.role)) {
       throw new AppError(
         httpStatus.FORBIDDEN,

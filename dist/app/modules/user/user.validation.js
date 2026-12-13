@@ -22,6 +22,8 @@ const updateProfileValidationSchema = zod_1.z.object({
             zod_1.z.literal(''),
         ])
             .optional(),
+        gender: zod_1.z.enum(['Male', 'Female', 'Other']).optional(),
+        dateOfBirth: zod_1.z.string().max(30).optional(),
     }),
 });
 const changeStatusValidationSchema = zod_1.z.object({

@@ -72,9 +72,31 @@ const changeRole = (0, catchAsync_1.default)((req, res) => __awaiter(void 0, voi
         data: result,
     });
 }));
+const logoutAll = (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    yield user_service_1.UserServices.logoutAllDevices(req.user.userId);
+    res.clearCookie('refreshToken');
+    (0, sendResponse_1.default)(res, {
+        statusCode: http_status_1.default.OK,
+        success: true,
+        message: 'Logged out from all devices successfully!',
+        data: null,
+    });
+}));
+const deleteMe = (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    yield user_service_1.UserServices.deleteMyAccount(req.user.userId);
+    res.clearCookie('refreshToken');
+    (0, sendResponse_1.default)(res, {
+        statusCode: http_status_1.default.OK,
+        success: true,
+        message: 'Account deleted successfully!',
+        data: null,
+    });
+}));
 exports.UserControllers = {
     getMe,
     updateMyProfile,
+    logoutAll,
+    deleteMe,
     getAllUsers,
     getSingleUser,
     changeStatus,

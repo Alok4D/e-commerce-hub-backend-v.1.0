@@ -1,6 +1,7 @@
 import httpStatus from 'http-status';
 import QueryBuilder from '../../builder/QueryBuilder';
 import AppError from '../../errors/AppError';
+import { Order } from '../Order/order.model';
 import { UserSearchableFields } from './user.constant';
 import { TUserRole, TUserStatus } from './user.interface';
 import { User } from './user.model';
@@ -15,7 +16,13 @@ const getMe = async (userId: string) => {
 
 const updateMyProfile = async (
   userId: string,
-  payload: { name?: string; phone?: string; avatar?: string },
+  payload: {
+    name?: string;
+    phone?: string;
+    avatar?: string;
+    gender?: 'Male' | 'Female' | 'Other';
+    dateOfBirth?: string;
+  },
 ) => {
   const user = await User.findById(userId);
   if (!user || user.isDeleted) {
@@ -26,6 +33,10 @@ const updateMyProfile = async (
   if (payload.name !== undefined) allowedUpdates.name = payload.name;
   if (payload.phone !== undefined) allowedUpdates.phone = payload.phone;
   if (payload.avatar !== undefined) allowedUpdates.avatar = payload.avatar;
+  if (payload.gender !== undefined) allowedUpdates.gender = payload.gender;
+  if (payload.dateOfBirth !== undefined) {
+    allowedUpdates.dateOfBirth = payload.dateOfBirth;
+  }
 
   const updated = await User.findByIdAndUpdate(userId, allowedUpdates, {
     new: true,
@@ -33,6 +44,29 @@ const updateMyProfile = async (
   });
 
   return updated;
+};
+
+const logoutAllDevices = async (userId: string) => {
+  const user = await User.findById(userId);
+  if (!user || user.isDeleted) {
+    throw new AppError(httpStatus.NOT_FOUND, 'User not found!');
+  }
+  await User.findByIdAndUpdate(userId, {
+    tokensInvalidBefore: new Date(),
+  });
+  return null;
+};
+
+const deleteMyAccount = async (userId: string) => {
+  const user = await User.findById(userId);
+  if (!user || user.isDeleted) {
+    throw new AppError(httpStatus.NOT_FOUND, 'User not found!');
+  }
+  await User.findByIdAndUpdate(userId, {
+    isDeleted: true,
+    tokensInvalidBefore: new Date(),
+  });
+  return null;
 };
 
 const getAllUsersFromDB = async (query: Record<string, unknown>) => {
@@ -45,7 +79,40 @@ const getAllUsersFromDB = async (query: Record<string, unknown>) => {
     .paginate()
     .fields();
 
-  const data = await userQuery.modelQuery;
+  const users = await userQuery.modelQuery;
+
+  const emails = users.map((u) => u.email.toLowerCase());
+  const userIds = users.map((u) => u._id);
+
+  const orders = await Order.find({
+    orderStatus: { $ne: 'Cancelled' },
+    $or: [{ user: { $in: userIds } }, { customerEmail: { $in: emails } }],
+  }).select('user customerEmail totalAmount');
+
+  const statsMap = new Map<string, { ordersCount: number; totalSpent: number }>();
+  for (const ord of orders) {
+    const keyByEmail = ord.customerEmail?.toLowerCase();
+    if (keyByEmail) {
+      const prev = statsMap.get(keyByEmail) || { ordersCount: 0, totalSpent: 0 };
+      statsMap.set(keyByEmail, {
+        ordersCount: prev.ordersCount + 1,
+        totalSpent: Math.round((prev.totalSpent + ord.totalAmount) * 100) / 100,
+      });
+    }
+  }
+
+  const data = users.map((u) => {
+    const plain = u.toJSON() as unknown as Record<string, unknown>;
+    const summary = statsMap.get(u.email.toLowerCase()) || {
+      ordersCount: 0,
+      totalSpent: 0,
+    };
+    return {
+      ...plain,
+      ordersCount: summary.ordersCount,
+      totalSpent: summary.totalSpent,
+    };
+  });
 
   const countQuery = new QueryBuilder(User.find({ isDeleted: false }), query)
     .search(UserSearchableFields)
@@ -130,6 +197,8 @@ const changeUserRole = async (
 export const UserServices = {
   getMe,
   updateMyProfile,
+  logoutAllDevices,
+  deleteMyAccount,
   getAllUsersFromDB,
   getSingleUserFromDB,
   changeUserStatus,

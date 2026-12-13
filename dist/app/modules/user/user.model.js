@@ -60,6 +60,23 @@ const userSchema = new mongoose_1.Schema({
         type: String,
         default: '',
     },
+    gender: {
+        type: String,
+        enum: ['Male', 'Female', 'Other'],
+        default: 'Male',
+    },
+    dateOfBirth: {
+        type: String,
+        default: '',
+    },
+    memberTier: {
+        type: String,
+        default: 'Standard',
+    },
+    points: {
+        type: Number,
+        default: 0,
+    },
     role: {
         type: String,
         enum: ['user', 'admin'],
@@ -87,6 +104,9 @@ const userSchema = new mongoose_1.Schema({
         default: false,
     },
     passwordChangedAt: {
+        type: Date,
+    },
+    tokensInvalidBefore: {
         type: Date,
     },
     resetOtp: {

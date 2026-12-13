@@ -16,6 +16,7 @@ exports.UserServices = void 0;
 const http_status_1 = __importDefault(require("http-status"));
 const QueryBuilder_1 = __importDefault(require("../../builder/QueryBuilder"));
 const AppError_1 = __importDefault(require("../../errors/AppError"));
+const order_model_1 = require("../Order/order.model");
 const user_constant_1 = require("./user.constant");
 const user_model_1 = require("./user.model");
 const getMe = (userId) => __awaiter(void 0, void 0, void 0, function* () {
@@ -37,13 +38,40 @@ const updateMyProfile = (userId, payload) => __awaiter(void 0, void 0, void 0, f
         allowedUpdates.phone = payload.phone;
     if (payload.avatar !== undefined)
         allowedUpdates.avatar = payload.avatar;
+    if (payload.gender !== undefined)
+        allowedUpdates.gender = payload.gender;
+    if (payload.dateOfBirth !== undefined) {
+        allowedUpdates.dateOfBirth = payload.dateOfBirth;
+    }
     const updated = yield user_model_1.User.findByIdAndUpdate(userId, allowedUpdates, {
         new: true,
         runValidators: true,
     });
     return updated;
 });
+const logoutAllDevices = (userId) => __awaiter(void 0, void 0, void 0, function* () {
+    const user = yield user_model_1.User.findById(userId);
+    if (!user || user.isDeleted) {
+        throw new AppError_1.default(http_status_1.default.NOT_FOUND, 'User not found!');
+    }
+    yield user_model_1.User.findByIdAndUpdate(userId, {
+        tokensInvalidBefore: new Date(),
+    });
+    return null;
+});
+const deleteMyAccount = (userId) => __awaiter(void 0, void 0, void 0, function* () {
+    const user = yield user_model_1.User.findById(userId);
+    if (!user || user.isDeleted) {
+        throw new AppError_1.default(http_status_1.default.NOT_FOUND, 'User not found!');
+    }
+    yield user_model_1.User.findByIdAndUpdate(userId, {
+        isDeleted: true,
+        tokensInvalidBefore: new Date(),
+    });
+    return null;
+});
 const getAllUsersFromDB = (query) => __awaiter(void 0, void 0, void 0, function* () {
+    var _a;
     const baseQuery = user_model_1.User.find({ isDeleted: false });
     const userQuery = new QueryBuilder_1.default(baseQuery, query)
         .search(user_constant_1.UserSearchableFields)
@@ -51,7 +79,32 @@ const getAllUsersFromDB = (query) => __awaiter(void 0, void 0, void 0, function*
         .sort()
         .paginate()
         .fields();
-    const data = yield userQuery.modelQuery;
+    const users = yield userQuery.modelQuery;
+    const emails = users.map((u) => u.email.toLowerCase());
+    const userIds = users.map((u) => u._id);
+    const orders = yield order_model_1.Order.find({
+        orderStatus: { $ne: 'Cancelled' },
+        $or: [{ user: { $in: userIds } }, { customerEmail: { $in: emails } }],
+    }).select('user customerEmail totalAmount');
+    const statsMap = new Map();
+    for (const ord of orders) {
+        const keyByEmail = (_a = ord.customerEmail) === null || _a === void 0 ? void 0 : _a.toLowerCase();
+        if (keyByEmail) {
+            const prev = statsMap.get(keyByEmail) || { ordersCount: 0, totalSpent: 0 };
+            statsMap.set(keyByEmail, {
+                ordersCount: prev.ordersCount + 1,
+                totalSpent: Math.round((prev.totalSpent + ord.totalAmount) * 100) / 100,
+            });
+        }
+    }
+    const data = users.map((u) => {
+        const plain = u.toJSON();
+        const summary = statsMap.get(u.email.toLowerCase()) || {
+            ordersCount: 0,
+            totalSpent: 0,
+        };
+        return Object.assign(Object.assign({}, plain), { ordersCount: summary.ordersCount, totalSpent: summary.totalSpent });
+    });
     const countQuery = new QueryBuilder_1.default(user_model_1.User.find({ isDeleted: false }), query)
         .search(user_constant_1.UserSearchableFields)
         .filter();
@@ -101,6 +154,8 @@ const changeUserRole = (requesterId, targetUserId, payload) => __awaiter(void 0,
 exports.UserServices = {
     getMe,
     updateMyProfile,
+    logoutAllDevices,
+    deleteMyAccount,
     getAllUsersFromDB,
     getSingleUserFromDB,
     changeUserStatus,

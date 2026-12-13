@@ -20,6 +20,8 @@ const updateProfileValidationSchema = z.object({
         z.literal(''),
       ])
       .optional(),
+    gender: z.enum(['Male', 'Female', 'Other']).optional(),
+    dateOfBirth: z.string().max(30).optional(),
   }),
 });
 

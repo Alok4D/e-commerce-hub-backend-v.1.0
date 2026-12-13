@@ -78,9 +78,35 @@ const changeRole = catchAsync(async (req, res) => {
   });
 });
 
+const logoutAll = catchAsync(async (req, res) => {
+  await UserServices.logoutAllDevices(req.user.userId);
+  res.clearCookie('refreshToken');
+
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'Logged out from all devices successfully!',
+    data: null,
+  });
+});
+
+const deleteMe = catchAsync(async (req, res) => {
+  await UserServices.deleteMyAccount(req.user.userId);
+  res.clearCookie('refreshToken');
+
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'Account deleted successfully!',
+    data: null,
+  });
+});
+
 export const UserControllers = {
   getMe,
   updateMyProfile,
+  logoutAll,
+  deleteMe,
   getAllUsers,
   getSingleUser,
   changeStatus,

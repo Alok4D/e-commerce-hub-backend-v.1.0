@@ -4,6 +4,7 @@ import mongoose from 'mongoose';
 import app from './app';
 import config from './app/config';
 import seedAdmin from './app/DB/seedAdmin';
+import { seedStorefront } from './app/DB/seedStorefront';
 
 let server: Server;
 
@@ -13,6 +14,7 @@ async function main() {
     console.log('Connected to MongoDB Atlas successfully.');
 
     await seedAdmin();
+    await seedStorefront();
 
     server = app.listen(config.port, () => {
       console.log(
