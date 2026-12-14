@@ -6,11 +6,52 @@ import auth from '../../middlwares/auth';
 import validateRequest from '../../middlwares/validateRequest';
 import catchAsync from '../../utlis/catchAsync';
 import sendResponse from '../../utlis/sendResponse';
+import { Order } from '../Order/order.model';
 import { Product } from '../Product/product.model';
 import { USER_ROLE } from '../user/user.constant';
 import { Review } from './review.model';
 
 const router = express.Router();
+
+async function checkUserReviewEligibility(
+  userId: string,
+  email: string,
+  productId: string,
+) {
+  const normalizedEmail = email.trim().toLowerCase();
+  const existingReview = await Review.findOne({
+    product: productId,
+    $or: [{ user: userId }, { customerEmail: normalizedEmail }],
+  });
+  if (existingReview) {
+    return {
+      canReview: false,
+      hasReviewed: true,
+      reason: 'You have already submitted a review for this product.',
+    };
+  }
+
+  const completedOrder = await Order.findOne({
+    $or: [{ user: userId }, { customerEmail: normalizedEmail }],
+    'items.product': productId,
+    orderStatus: 'Completed',
+  });
+
+  if (!completedOrder) {
+    return {
+      canReview: false,
+      hasReviewed: false,
+      reason:
+        'Only verified customers who purchased and received (Completed) this product can submit a review.',
+    };
+  }
+
+  return {
+    canReview: true,
+    hasReviewed: false,
+    reason: '',
+  };
+}
 
 async function syncProductRating(productId: string) {
   const approved = await Review.find({ product: productId, status: 'approved' });
@@ -66,6 +107,24 @@ router.get(
   }),
 );
 
+router.get(
+  '/eligibility/:productId',
+  auth(USER_ROLE.user, USER_ROLE.admin),
+  catchAsync(async (req, res) => {
+    const result = await checkUserReviewEligibility(
+      req.user.userId,
+      req.user.email,
+      req.params.productId,
+    );
+    sendResponse(res, {
+      statusCode: httpStatus.OK,
+      success: true,
+      message: 'Review eligibility checked!',
+      data: result,
+    });
+  }),
+);
+
 router.post(
   '/',
   auth(USER_ROLE.user, USER_ROLE.admin),
@@ -74,6 +133,15 @@ router.post(
     const product = await Product.findById(req.body.productId);
     if (!product) {
       throw new AppError(httpStatus.NOT_FOUND, 'Product not found!');
+    }
+
+    const eligibility = await checkUserReviewEligibility(
+      req.user.userId,
+      req.user.email,
+      String(product._id),
+    );
+    if (!eligibility.canReview) {
+      throw new AppError(httpStatus.FORBIDDEN, eligibility.reason);
     }
 
     const review = await Review.create({

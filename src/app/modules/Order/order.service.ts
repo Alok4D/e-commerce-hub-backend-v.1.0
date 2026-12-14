@@ -160,7 +160,11 @@ const createOrder = async (
   let subtotal = 0;
   const orderItems = [];
 
-  for (const item of rawItems as Array<{ productId: string; qty: number }>) {
+  for (const item of rawItems as Array<{
+    productId: string;
+    qty?: number;
+    quantity?: number;
+  }>) {
     const product = await Product.findOne({
       _id: item.productId,
       isDeleted: false,
@@ -168,7 +172,7 @@ const createOrder = async (
     if (!product) {
       throw new AppError(httpStatus.NOT_FOUND, 'Ordered product not found!');
     }
-    const qty = Math.max(1, Number(item.qty) || 1);
+    const qty = Math.max(1, Number(item.qty ?? item.quantity) || 1);
     if (qty < (product.moq || 1)) {
       throw new AppError(
         httpStatus.BAD_REQUEST,
@@ -222,21 +226,39 @@ const createOrder = async (
     }
   }
 
-  const shippingMethod = String(payload.shippingMethod || 'Free Shipping');
-  const shippingCost =
-    shippingMethod.toLowerCase().includes('flat') ? 15 : 0;
+  const rawMethod = String(payload.shippingMethod || 'Standard delivery');
+  const lowerShip = rawMethod.toLowerCase();
+  const isPickup = lowerShip.includes('pickup');
+  const shippingCost = isPickup ? 0 : subtotal >= 75 ? 0 : 15;
+  const shippingMethod = isPickup
+    ? 'Store pickup'
+    : subtotal >= 75
+      ? 'Free shipping'
+      : 'Standard delivery ($15)';
+
   const totalAmount = Math.max(
     0,
     Math.round((subtotal - discountAmount + shippingCost) * 100) / 100,
   );
 
-  const paymentMethod = String(
-    payload.paymentMethod || 'Cash on delivery',
-  ) as 'PayPal' | 'Direct bank transfer' | 'Check payments' | 'Cash on delivery';
+  const paymentMethod = 'Cash on delivery' as const;
 
   const orderNumber = `ELC-${Math.floor(1000 + Math.random() * 9000)}-${Date.now()
     .toString()
     .slice(-3)}`;
+
+  const rawAddr = (payload.shippingAddress || {}) as Record<string, string>;
+  const shippingAddress = {
+    country: rawAddr.country || 'Bangladesh',
+    division: rawAddr.division || rawAddr.state || 'Dhaka',
+    district: rawAddr.district || rawAddr.city || 'Dhaka',
+    upazila: rawAddr.upazila || rawAddr.city || 'Sadar',
+    streetAddress:
+      rawAddr.streetAddress ||
+      [rawAddr.street1, rawAddr.street2].filter(Boolean).join(', ') ||
+      'Address pending',
+    postcode: rawAddr.postcode || '',
+  };
 
   const now = new Date();
   const created = await Order.create({
@@ -245,10 +267,10 @@ const createOrder = async (
     customerName: payload.customerName,
     customerEmail,
     customerPhone: payload.customerPhone,
-    shippingAddress: payload.shippingAddress,
+    shippingAddress,
     shippingMethod,
     paymentMethod,
-    paymentStatus: paymentMethod === 'PayPal' ? 'Paid' : 'Unpaid (COD)',
+    paymentStatus: 'Unpaid (COD)',
     orderStatus: 'Pending',
     subtotal,
     shippingCost,
@@ -268,8 +290,41 @@ const createOrder = async (
     });
   }
 
+  sendEmail({
+    to: customerEmail,
+    subject: `Electro Store - Order Confirmation #${orderNumber}`,
+    text: `Thank you for your order #${orderNumber}. Total: $${totalAmount.toFixed(2)} (Cash on delivery).`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 540px; margin: 0 auto; border: 1px solid #ebebeb; padding: 24px;">
+        <h2 style="margin: 0 0 12px; color: #000000;">Order Confirmed (#${orderNumber})</h2>
+        <p style="color: #555555; font-size: 14px;">Hi ${payload.customerName},</p>
+        <p style="color: #555555; font-size: 14px;">We have received your Cash on Delivery order. Here is your summary:</p>
+        <p style="font-size: 14px; color: #000;"><strong>Subtotal:</strong> $${subtotal.toFixed(2)}<br/><strong>Shipping (${shippingMethod}):</strong> $${shippingCost.toFixed(2)}<br/>${discountAmount > 0 ? `<strong>Discount (${couponCode}):</strong> -$${discountAmount.toFixed(2)}<br/>` : ''}<strong>Total (COD):</strong> $${totalAmount.toFixed(2)}</p>
+        <p style="color: #888888; font-size: 12px;">You can track this order anytime using Order ID <strong>#${orderNumber}</strong> and email <strong>${customerEmail}</strong>.</p>
+      </div>
+    `,
+  }).catch(() => {});
+
   return created;
 };
+
+async function adjustStockForItems(
+  items: Array<{ product: unknown; qty: number }>,
+  direction: 'restore' | 'deduct',
+) {
+  for (const item of items) {
+    const product = await Product.findById(item.product);
+    if (!product) continue;
+    const nextStock =
+      direction === 'restore'
+        ? product.stock + item.qty
+        : Math.max(0, product.stock - item.qty);
+    await Product.findByIdAndUpdate(product._id, {
+      stock: nextStock,
+      outOfStock: nextStock <= 0,
+    });
+  }
+}
 
 const getMyOrders = async (userId: string, email: string) => {
   return Order.find({
@@ -294,6 +349,7 @@ const cancelMyOrder = async (userId: string, email: string, orderId: string) => 
   order.orderStatus = 'Cancelled';
   order.trackingSteps = buildTrackingSteps('Cancelled', order.createdAt || new Date());
   await order.save();
+  await adjustStockForItems(order.items, 'restore');
   return order;
 };
 
@@ -337,12 +393,30 @@ const updateOrderStatusAdmin = async (
   if (!order) {
     throw new AppError(httpStatus.NOT_FOUND, 'Order not found!');
   }
-  if (payload.orderStatus) {
+
+  const prevStatus = order.orderStatus;
+  if (payload.orderStatus && payload.orderStatus !== prevStatus) {
     order.orderStatus = payload.orderStatus;
     order.trackingSteps = buildTrackingSteps(
       payload.orderStatus,
       order.createdAt || new Date(),
     );
+    if (prevStatus !== 'Cancelled' && payload.orderStatus === 'Cancelled') {
+      await adjustStockForItems(order.items, 'restore');
+    } else if (
+      prevStatus === 'Cancelled' &&
+      payload.orderStatus !== 'Cancelled'
+    ) {
+      await adjustStockForItems(order.items, 'deduct');
+    }
+    if (
+      payload.orderStatus === 'Completed' &&
+      order.paymentMethod === 'Cash on delivery' &&
+      order.paymentStatus === 'Unpaid (COD)' &&
+      !payload.paymentStatus
+    ) {
+      order.paymentStatus = 'Paid';
+    }
   }
   if (payload.paymentStatus) {
     order.paymentStatus = payload.paymentStatus;

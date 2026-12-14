@@ -105,6 +105,7 @@ const verifyCheckoutOtp = (email, otp) => __awaiter(void 0, void 0, void 0, func
     return { otpVerified: true, otpVerificationToken };
 });
 const createOrder = (payload, userId) => __awaiter(void 0, void 0, void 0, function* () {
+    var _a;
     const token = String(payload.otpVerificationToken || '');
     if (!token) {
         throw new AppError_1.default(http_status_1.default.BAD_REQUEST, 'OTP verification is required before placing an order.');
@@ -113,7 +114,7 @@ const createOrder = (payload, userId) => __awaiter(void 0, void 0, void 0, funct
     try {
         decodedOtp = jsonwebtoken_1.default.verify(token, config_1.default.jwt_access_secret);
     }
-    catch (_a) {
+    catch (_b) {
         throw new AppError_1.default(http_status_1.default.BAD_REQUEST, 'Order OTP verification expired. Please verify OTP again.');
     }
     const customerEmail = String(payload.customerEmail || '').trim().toLowerCase();
@@ -135,7 +136,7 @@ const createOrder = (payload, userId) => __awaiter(void 0, void 0, void 0, funct
         if (!product) {
             throw new AppError_1.default(http_status_1.default.NOT_FOUND, 'Ordered product not found!');
         }
-        const qty = Math.max(1, Number(item.qty) || 1);
+        const qty = Math.max(1, Number((_a = item.qty) !== null && _a !== void 0 ? _a : item.quantity) || 1);
         if (qty < (product.moq || 1)) {
             throw new AppError_1.default(http_status_1.default.BAD_REQUEST, `${product.title} requires a minimum order quantity (MOQ) of ${product.moq} pcs.`);
         }
@@ -177,13 +178,31 @@ const createOrder = (payload, userId) => __awaiter(void 0, void 0, void 0, funct
             yield coupon_model_1.Coupon.findByIdAndUpdate(coupon._id, { $inc: { usageCount: 1 } });
         }
     }
-    const shippingMethod = String(payload.shippingMethod || 'Free Shipping');
-    const shippingCost = shippingMethod.toLowerCase().includes('flat') ? 15 : 0;
+    const rawMethod = String(payload.shippingMethod || 'Standard delivery');
+    const lowerShip = rawMethod.toLowerCase();
+    const isPickup = lowerShip.includes('pickup');
+    const shippingCost = isPickup ? 0 : subtotal >= 75 ? 0 : 15;
+    const shippingMethod = isPickup
+        ? 'Store pickup'
+        : subtotal >= 75
+            ? 'Free shipping'
+            : 'Standard delivery ($15)';
     const totalAmount = Math.max(0, Math.round((subtotal - discountAmount + shippingCost) * 100) / 100);
-    const paymentMethod = String(payload.paymentMethod || 'Cash on delivery');
+    const paymentMethod = 'Cash on delivery';
     const orderNumber = `ELC-${Math.floor(1000 + Math.random() * 9000)}-${Date.now()
         .toString()
         .slice(-3)}`;
+    const rawAddr = (payload.shippingAddress || {});
+    const shippingAddress = {
+        country: rawAddr.country || 'Bangladesh',
+        division: rawAddr.division || rawAddr.state || 'Dhaka',
+        district: rawAddr.district || rawAddr.city || 'Dhaka',
+        upazila: rawAddr.upazila || rawAddr.city || 'Sadar',
+        streetAddress: rawAddr.streetAddress ||
+            [rawAddr.street1, rawAddr.street2].filter(Boolean).join(', ') ||
+            'Address pending',
+        postcode: rawAddr.postcode || '',
+    };
     const now = new Date();
     const created = yield order_model_1.Order.create({
         orderNumber,
@@ -191,10 +210,10 @@ const createOrder = (payload, userId) => __awaiter(void 0, void 0, void 0, funct
         customerName: payload.customerName,
         customerEmail,
         customerPhone: payload.customerPhone,
-        shippingAddress: payload.shippingAddress,
+        shippingAddress,
         shippingMethod,
         paymentMethod,
-        paymentStatus: paymentMethod === 'PayPal' ? 'Paid' : 'Unpaid (COD)',
+        paymentStatus: 'Unpaid (COD)',
         orderStatus: 'Pending',
         subtotal,
         shippingCost,
@@ -212,8 +231,38 @@ const createOrder = (payload, userId) => __awaiter(void 0, void 0, void 0, funct
             $inc: { points: Math.floor(totalAmount) },
         });
     }
+    (0, sendEmail_1.sendEmail)({
+        to: customerEmail,
+        subject: `Electro Store - Order Confirmation #${orderNumber}`,
+        text: `Thank you for your order #${orderNumber}. Total: $${totalAmount.toFixed(2)} (Cash on delivery).`,
+        html: `
+      <div style="font-family: Arial, sans-serif; max-width: 540px; margin: 0 auto; border: 1px solid #ebebeb; padding: 24px;">
+        <h2 style="margin: 0 0 12px; color: #000000;">Order Confirmed (#${orderNumber})</h2>
+        <p style="color: #555555; font-size: 14px;">Hi ${payload.customerName},</p>
+        <p style="color: #555555; font-size: 14px;">We have received your Cash on Delivery order. Here is your summary:</p>
+        <p style="font-size: 14px; color: #000;"><strong>Subtotal:</strong> $${subtotal.toFixed(2)}<br/><strong>Shipping (${shippingMethod}):</strong> $${shippingCost.toFixed(2)}<br/>${discountAmount > 0 ? `<strong>Discount (${couponCode}):</strong> -$${discountAmount.toFixed(2)}<br/>` : ''}<strong>Total (COD):</strong> $${totalAmount.toFixed(2)}</p>
+        <p style="color: #888888; font-size: 12px;">You can track this order anytime using Order ID <strong>#${orderNumber}</strong> and email <strong>${customerEmail}</strong>.</p>
+      </div>
+    `,
+    }).catch(() => { });
     return created;
 });
+function adjustStockForItems(items, direction) {
+    return __awaiter(this, void 0, void 0, function* () {
+        for (const item of items) {
+            const product = yield product_model_1.Product.findById(item.product);
+            if (!product)
+                continue;
+            const nextStock = direction === 'restore'
+                ? product.stock + item.qty
+                : Math.max(0, product.stock - item.qty);
+            yield product_model_1.Product.findByIdAndUpdate(product._id, {
+                stock: nextStock,
+                outOfStock: nextStock <= 0,
+            });
+        }
+    });
+}
 const getMyOrders = (userId, email) => __awaiter(void 0, void 0, void 0, function* () {
     return order_model_1.Order.find({
         $or: [{ user: userId }, { customerEmail: email.toLowerCase() }],
@@ -233,6 +282,7 @@ const cancelMyOrder = (userId, email, orderId) => __awaiter(void 0, void 0, void
     order.orderStatus = 'Cancelled';
     order.trackingSteps = buildTrackingSteps('Cancelled', order.createdAt || new Date());
     yield order.save();
+    yield adjustStockForItems(order.items, 'restore');
     return order;
 });
 const trackOrder = (orderNumber, email) => __awaiter(void 0, void 0, void 0, function* () {
@@ -267,9 +317,23 @@ const updateOrderStatusAdmin = (id, payload) => __awaiter(void 0, void 0, void 0
     if (!order) {
         throw new AppError_1.default(http_status_1.default.NOT_FOUND, 'Order not found!');
     }
-    if (payload.orderStatus) {
+    const prevStatus = order.orderStatus;
+    if (payload.orderStatus && payload.orderStatus !== prevStatus) {
         order.orderStatus = payload.orderStatus;
         order.trackingSteps = buildTrackingSteps(payload.orderStatus, order.createdAt || new Date());
+        if (prevStatus !== 'Cancelled' && payload.orderStatus === 'Cancelled') {
+            yield adjustStockForItems(order.items, 'restore');
+        }
+        else if (prevStatus === 'Cancelled' &&
+            payload.orderStatus !== 'Cancelled') {
+            yield adjustStockForItems(order.items, 'deduct');
+        }
+        if (payload.orderStatus === 'Completed' &&
+            order.paymentMethod === 'Cash on delivery' &&
+            order.paymentStatus === 'Unpaid (COD)' &&
+            !payload.paymentStatus) {
+            order.paymentStatus = 'Paid';
+        }
     }
     if (payload.paymentStatus) {
         order.paymentStatus = payload.paymentStatus;

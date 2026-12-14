@@ -21,10 +21,44 @@ const auth_1 = __importDefault(require("../../middlwares/auth"));
 const validateRequest_1 = __importDefault(require("../../middlwares/validateRequest"));
 const catchAsync_1 = __importDefault(require("../../utlis/catchAsync"));
 const sendResponse_1 = __importDefault(require("../../utlis/sendResponse"));
+const order_model_1 = require("../Order/order.model");
 const product_model_1 = require("../Product/product.model");
 const user_constant_1 = require("../user/user.constant");
 const review_model_1 = require("./review.model");
 const router = express_1.default.Router();
+function checkUserReviewEligibility(userId, email, productId) {
+    return __awaiter(this, void 0, void 0, function* () {
+        const normalizedEmail = email.trim().toLowerCase();
+        const existingReview = yield review_model_1.Review.findOne({
+            product: productId,
+            $or: [{ user: userId }, { customerEmail: normalizedEmail }],
+        });
+        if (existingReview) {
+            return {
+                canReview: false,
+                hasReviewed: true,
+                reason: 'You have already submitted a review for this product.',
+            };
+        }
+        const completedOrder = yield order_model_1.Order.findOne({
+            $or: [{ user: userId }, { customerEmail: normalizedEmail }],
+            'items.product': productId,
+            orderStatus: 'Completed',
+        });
+        if (!completedOrder) {
+            return {
+                canReview: false,
+                hasReviewed: false,
+                reason: 'Only verified customers who purchased and received (Completed) this product can submit a review.',
+            };
+        }
+        return {
+            canReview: true,
+            hasReviewed: false,
+            reason: '',
+        };
+    });
+}
 function syncProductRating(productId) {
     return __awaiter(this, void 0, void 0, function* () {
         const approved = yield review_model_1.Review.find({ product: productId, status: 'approved' });
@@ -67,10 +101,23 @@ router.get('/my', (0, auth_1.default)(user_constant_1.USER_ROLE.user, user_const
         data: reviews,
     });
 })));
+router.get('/eligibility/:productId', (0, auth_1.default)(user_constant_1.USER_ROLE.user, user_constant_1.USER_ROLE.admin), (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    const result = yield checkUserReviewEligibility(req.user.userId, req.user.email, req.params.productId);
+    (0, sendResponse_1.default)(res, {
+        statusCode: http_status_1.default.OK,
+        success: true,
+        message: 'Review eligibility checked!',
+        data: result,
+    });
+})));
 router.post('/', (0, auth_1.default)(user_constant_1.USER_ROLE.user, user_constant_1.USER_ROLE.admin), (0, validateRequest_1.default)(createReviewSchema), (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
     const product = yield product_model_1.Product.findById(req.body.productId);
     if (!product) {
         throw new AppError_1.default(http_status_1.default.NOT_FOUND, 'Product not found!');
+    }
+    const eligibility = yield checkUserReviewEligibility(req.user.userId, req.user.email, String(product._id));
+    if (!eligibility.canReview) {
+        throw new AppError_1.default(http_status_1.default.FORBIDDEN, eligibility.reason);
     }
     const review = yield review_model_1.Review.create({
         product: product._id,
