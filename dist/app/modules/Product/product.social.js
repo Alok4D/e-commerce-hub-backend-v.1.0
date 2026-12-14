@@ -16,6 +16,8 @@ exports.generateFacebookCaptionWithGemini = generateFacebookCaptionWithGemini;
 exports.resolveFacebookPageAuth = resolveFacebookPageAuth;
 exports.getFacebookConnectionStatus = getFacebookConnectionStatus;
 exports.publishProductToFacebookPage = publishProductToFacebookPage;
+const promises_1 = __importDefault(require("fs/promises"));
+const path_1 = __importDefault(require("path"));
 const http_status_1 = __importDefault(require("http-status"));
 const config_1 = __importDefault(require("../../config"));
 const AppError_1 = __importDefault(require("../../errors/AppError"));
@@ -127,7 +129,7 @@ function generateFacebookCaptionWithGemini(input) {
             '3) 2-3 bullet highlights (specs, warranty, MOQ if > 1)',
             `4) Clear Call-to-Action with exact product URL: ${productUrl}`,
             '5) 4-5 relevant hashtags at the bottom.',
-            'Keep the full caption under 160 words. Return ONLY the ready-to-publish Facebook caption text without markdown fences or explanations.',
+            'Keep the full caption under 160 words. Do NOT use markdown formatting such as **bold** or *italic*; use plain text and emojis only. Return ONLY the complete, ready-to-publish Facebook caption text.',
             '',
             `Product Title: ${input.title}`,
             `Category: ${input.categoryName || 'Electronics'}`,
@@ -149,15 +151,16 @@ function generateFacebookCaptionWithGemini(input) {
                     contents: [{ parts: [{ text: prompt }] }],
                     generationConfig: {
                         temperature: 0.75,
-                        maxOutputTokens: 450,
+                        maxOutputTokens: 2048,
                     },
                 }),
             });
             if (res.ok) {
                 const json = (yield res.json());
-                const text = (_f = (_e = (_d = (_c = (_b = (_a = json.candidates) === null || _a === void 0 ? void 0 : _a[0]) === null || _b === void 0 ? void 0 : _b.content) === null || _c === void 0 ? void 0 : _c.parts) === null || _d === void 0 ? void 0 : _d[0]) === null || _e === void 0 ? void 0 : _e.text) === null || _f === void 0 ? void 0 : _f.trim();
-                if (text) {
-                    return { caption: text, language, provider: 'gemini' };
+                const candidate = (_a = json.candidates) === null || _a === void 0 ? void 0 : _a[0];
+                const rawText = (_f = (_e = (_d = (_c = (_b = candidate === null || candidate === void 0 ? void 0 : candidate.content) === null || _b === void 0 ? void 0 : _b.parts) === null || _c === void 0 ? void 0 : _c[0]) === null || _d === void 0 ? void 0 : _d.text) === null || _e === void 0 ? void 0 : _e.replace(/\*\*/g, '')) === null || _f === void 0 ? void 0 : _f.trim();
+                if (rawText && (candidate === null || candidate === void 0 ? void 0 : candidate.finishReason) !== 'MAX_TOKENS') {
+                    return { caption: rawText, language, provider: 'gemini' };
                 }
             }
         }
@@ -246,6 +249,89 @@ function getFacebookConnectionStatus() {
         }
     });
 }
+function resolveProductImageAsset(frontImage) {
+    return __awaiter(this, void 0, void 0, function* () {
+        var _a;
+        const raw = (frontImage || '').trim();
+        if (!raw)
+            return {};
+        // 1. Base64 data URI uploaded locally
+        const dataUriMatch = raw.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/i);
+        if (dataUriMatch) {
+            const mimeType = dataUriMatch[1].toLowerCase();
+            const ext = ((_a = mimeType.split('/')[1]) === null || _a === void 0 ? void 0 : _a.replace('jpeg', 'jpg')) || 'jpg';
+            return {
+                buffer: Buffer.from(dataUriMatch[2], 'base64'),
+                mimeType,
+                filename: `product.${ext}`,
+            };
+        }
+        // 2. Relative storefront asset path (e.g. /images/digic-home7/l4-front.jpg)
+        if (raw.startsWith('/')) {
+            const rel = raw.replace(/^\/+/, '');
+            const candidateDiskPaths = [
+                path_1.default.resolve(process.cwd(), '..', 'e-commerce-hub-frontend', 'public', rel),
+                path_1.default.resolve(process.cwd(), 'public', rel),
+            ];
+            for (const filePath of candidateDiskPaths) {
+                try {
+                    const buffer = yield promises_1.default.readFile(filePath);
+                    const ext = path_1.default.extname(filePath).toLowerCase().replace('.', '') || 'jpg';
+                    const mimeType = ext === 'png'
+                        ? 'image/png'
+                        : ext === 'webp'
+                            ? 'image/webp'
+                            : 'image/jpeg';
+                    return { buffer, mimeType, filename: path_1.default.basename(filePath) };
+                }
+                catch (_b) {
+                    // try next location
+                }
+            }
+            const remoteCandidate = `${config_1.default.storefront_url.replace(/\/+$/, '')}${raw}`;
+            try {
+                const imgRes = yield fetch(remoteCandidate);
+                const ct = imgRes.headers.get('content-type') || '';
+                if (imgRes.ok && ct.startsWith('image/')) {
+                    const ab = yield imgRes.arrayBuffer();
+                    return {
+                        buffer: Buffer.from(ab),
+                        mimeType: ct.split(';')[0].trim(),
+                        filename: path_1.default.basename(raw) || 'product.jpg',
+                        remoteUrl: remoteCandidate,
+                    };
+                }
+            }
+            catch (_c) {
+                // ignore fetch error
+            }
+            return { remoteUrl: remoteCandidate };
+        }
+        // 3. Public HTTP/HTTPS URL (Cloudinary or external CDN)
+        if (/^https?:\/\//i.test(raw)) {
+            try {
+                const imgRes = yield fetch(raw, {
+                    headers: { 'User-Agent': 'ElectroStoreBot/1.0' },
+                });
+                const ct = imgRes.headers.get('content-type') || '';
+                if (imgRes.ok && ct.startsWith('image/')) {
+                    const ab = yield imgRes.arrayBuffer();
+                    return {
+                        buffer: Buffer.from(ab),
+                        mimeType: ct.split(';')[0].trim(),
+                        filename: 'product.jpg',
+                        remoteUrl: raw,
+                    };
+                }
+            }
+            catch (_d) {
+                // fallback to remoteUrl string
+            }
+            return { remoteUrl: raw };
+        }
+        return {};
+    });
+}
 function publishProductToFacebookPage(params) {
     return __awaiter(this, void 0, void 0, function* () {
         var _a;
@@ -281,25 +367,46 @@ function publishProductToFacebookPage(params) {
             finalCaption = generated.caption;
         }
         const productUrl = buildProductUrl(product.slug || product.title);
-        const hasPublicImage = /^https:\/\//i.test(product.frontImage || '');
-        const endpoint = hasPublicImage
+        const imageAsset = yield resolveProductImageAsset(product.frontImage);
+        const canPostPhoto = Boolean(imageAsset.buffer || imageAsset.remoteUrl);
+        const endpoint = canPostPhoto
             ? `https://graph.facebook.com/${version}/${page.pageId}/photos`
             : `https://graph.facebook.com/${version}/${page.pageId}/feed`;
-        const bodyParams = new URLSearchParams();
-        bodyParams.set('access_token', page.pageAccessToken);
-        if (hasPublicImage) {
-            bodyParams.set('url', product.frontImage);
+        let fbRes;
+        if (imageAsset.buffer) {
+            const formData = new FormData();
+            formData.append('access_token', page.pageAccessToken);
+            formData.append('caption', finalCaption);
+            formData.append('source', new Blob([new Uint8Array(imageAsset.buffer)], {
+                type: imageAsset.mimeType || 'image/jpeg',
+            }), imageAsset.filename || 'product.jpg');
+            fbRes = yield fetch(endpoint, {
+                method: 'POST',
+                body: formData,
+            });
+        }
+        else if (imageAsset.remoteUrl) {
+            const bodyParams = new URLSearchParams();
+            bodyParams.set('access_token', page.pageAccessToken);
+            bodyParams.set('url', imageAsset.remoteUrl);
             bodyParams.set('caption', finalCaption);
+            fbRes = yield fetch(endpoint, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: bodyParams.toString(),
+            });
         }
         else {
+            const bodyParams = new URLSearchParams();
+            bodyParams.set('access_token', page.pageAccessToken);
             bodyParams.set('message', finalCaption);
             bodyParams.set('link', productUrl);
+            fbRes = yield fetch(endpoint, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: bodyParams.toString(),
+            });
         }
-        const fbRes = yield fetch(endpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            body: bodyParams.toString(),
-        });
         const fbJson = (yield fbRes.json());
         if (!fbRes.ok || fbJson.error) {
             throw new AppError_1.default(http_status_1.default.BAD_REQUEST, ((_a = fbJson.error) === null || _a === void 0 ? void 0 : _a.message) ||
@@ -323,7 +430,7 @@ function publishProductToFacebookPage(params) {
             fbPostedAt,
             caption: finalCaption,
             pageName: page.pageName,
-            usedPhotoPost: hasPublicImage,
+            usedPhotoPost: canPostPhoto,
         };
     });
 }

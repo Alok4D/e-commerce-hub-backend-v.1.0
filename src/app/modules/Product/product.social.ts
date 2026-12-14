@@ -1,3 +1,5 @@
+import fs from 'fs/promises';
+import path from 'path';
 import httpStatus from 'http-status';
 import config from '../../config';
 import AppError from '../../errors/AppError';
@@ -149,7 +151,7 @@ export async function generateFacebookCaptionWithGemini(
     '3) 2-3 bullet highlights (specs, warranty, MOQ if > 1)',
     `4) Clear Call-to-Action with exact product URL: ${productUrl}`,
     '5) 4-5 relevant hashtags at the bottom.',
-    'Keep the full caption under 160 words. Return ONLY the ready-to-publish Facebook caption text without markdown fences or explanations.',
+    'Keep the full caption under 160 words. Do NOT use markdown formatting such as **bold** or *italic*; use plain text and emojis only. Return ONLY the complete, ready-to-publish Facebook caption text.',
     '',
     `Product Title: ${input.title}`,
     `Category: ${input.categoryName || 'Electronics'}`,
@@ -172,18 +174,24 @@ export async function generateFacebookCaptionWithGemini(
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig: {
           temperature: 0.75,
-          maxOutputTokens: 450,
+          maxOutputTokens: 2048,
         },
       }),
     });
 
     if (res.ok) {
       const json = (await res.json()) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        candidates?: Array<{
+          finishReason?: string;
+          content?: { parts?: Array<{ text?: string }> };
+        }>;
       };
-      const text = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-      if (text) {
-        return { caption: text, language, provider: 'gemini' };
+      const candidate = json.candidates?.[0];
+      const rawText = candidate?.content?.parts?.[0]?.text
+        ?.replace(/\*\*/g, '')
+        ?.trim();
+      if (rawText && candidate?.finishReason !== 'MAX_TOKENS') {
+        return { caption: rawText, language, provider: 'gemini' };
       }
     }
   } catch {
@@ -302,6 +310,94 @@ export async function getFacebookConnectionStatus() {
   }
 }
 
+async function resolveProductImageAsset(frontImage?: string): Promise<{
+  buffer?: Buffer;
+  mimeType?: string;
+  filename?: string;
+  remoteUrl?: string;
+}> {
+  const raw = (frontImage || '').trim();
+  if (!raw) return {};
+
+  // 1. Base64 data URI uploaded locally
+  const dataUriMatch = raw.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/i);
+  if (dataUriMatch) {
+    const mimeType = dataUriMatch[1].toLowerCase();
+    const ext = mimeType.split('/')[1]?.replace('jpeg', 'jpg') || 'jpg';
+    return {
+      buffer: Buffer.from(dataUriMatch[2], 'base64'),
+      mimeType,
+      filename: `product.${ext}`,
+    };
+  }
+
+  // 2. Relative storefront asset path (e.g. /images/digic-home7/l4-front.jpg)
+  if (raw.startsWith('/')) {
+    const rel = raw.replace(/^\/+/, '');
+    const candidateDiskPaths = [
+      path.resolve(process.cwd(), '..', 'e-commerce-hub-frontend', 'public', rel),
+      path.resolve(process.cwd(), 'public', rel),
+    ];
+    for (const filePath of candidateDiskPaths) {
+      try {
+        const buffer = await fs.readFile(filePath);
+        const ext = path.extname(filePath).toLowerCase().replace('.', '') || 'jpg';
+        const mimeType =
+          ext === 'png'
+            ? 'image/png'
+            : ext === 'webp'
+              ? 'image/webp'
+              : 'image/jpeg';
+        return { buffer, mimeType, filename: path.basename(filePath) };
+      } catch {
+        // try next location
+      }
+    }
+
+    const remoteCandidate = `${config.storefront_url.replace(/\/+$/, '')}${raw}`;
+    try {
+      const imgRes = await fetch(remoteCandidate);
+      const ct = imgRes.headers.get('content-type') || '';
+      if (imgRes.ok && ct.startsWith('image/')) {
+        const ab = await imgRes.arrayBuffer();
+        return {
+          buffer: Buffer.from(ab),
+          mimeType: ct.split(';')[0].trim(),
+          filename: path.basename(raw) || 'product.jpg',
+          remoteUrl: remoteCandidate,
+        };
+      }
+    } catch {
+      // ignore fetch error
+    }
+    return { remoteUrl: remoteCandidate };
+  }
+
+  // 3. Public HTTP/HTTPS URL (Cloudinary or external CDN)
+  if (/^https?:\/\//i.test(raw)) {
+    try {
+      const imgRes = await fetch(raw, {
+        headers: { 'User-Agent': 'ElectroStoreBot/1.0' },
+      });
+      const ct = imgRes.headers.get('content-type') || '';
+      if (imgRes.ok && ct.startsWith('image/')) {
+        const ab = await imgRes.arrayBuffer();
+        return {
+          buffer: Buffer.from(ab),
+          mimeType: ct.split(';')[0].trim(),
+          filename: 'product.jpg',
+          remoteUrl: raw,
+        };
+      }
+    } catch {
+      // fallback to remoteUrl string
+    }
+    return { remoteUrl: raw };
+  }
+
+  return {};
+}
+
 export async function publishProductToFacebookPage(params: {
   productId: string;
   caption?: string;
@@ -343,27 +439,50 @@ export async function publishProductToFacebookPage(params: {
   }
 
   const productUrl = buildProductUrl(product.slug || product.title);
-  const hasPublicImage = /^https:\/\//i.test(product.frontImage || '');
+  const imageAsset = await resolveProductImageAsset(product.frontImage);
+  const canPostPhoto = Boolean(imageAsset.buffer || imageAsset.remoteUrl);
 
-  const endpoint = hasPublicImage
+  const endpoint = canPostPhoto
     ? `https://graph.facebook.com/${version}/${page.pageId}/photos`
     : `https://graph.facebook.com/${version}/${page.pageId}/feed`;
 
-  const bodyParams = new URLSearchParams();
-  bodyParams.set('access_token', page.pageAccessToken);
-  if (hasPublicImage) {
-    bodyParams.set('url', product.frontImage);
+  let fbRes: Response;
+  if (imageAsset.buffer) {
+    const formData = new FormData();
+    formData.append('access_token', page.pageAccessToken);
+    formData.append('caption', finalCaption);
+    formData.append(
+      'source',
+      new Blob([new Uint8Array(imageAsset.buffer)], {
+        type: imageAsset.mimeType || 'image/jpeg',
+      }),
+      imageAsset.filename || 'product.jpg',
+    );
+    fbRes = await fetch(endpoint, {
+      method: 'POST',
+      body: formData,
+    });
+  } else if (imageAsset.remoteUrl) {
+    const bodyParams = new URLSearchParams();
+    bodyParams.set('access_token', page.pageAccessToken);
+    bodyParams.set('url', imageAsset.remoteUrl);
     bodyParams.set('caption', finalCaption);
+    fbRes = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: bodyParams.toString(),
+    });
   } else {
+    const bodyParams = new URLSearchParams();
+    bodyParams.set('access_token', page.pageAccessToken);
     bodyParams.set('message', finalCaption);
     bodyParams.set('link', productUrl);
+    fbRes = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: bodyParams.toString(),
+    });
   }
-
-  const fbRes = await fetch(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: bodyParams.toString(),
-  });
 
   const fbJson = (await fbRes.json()) as {
     id?: string;
@@ -403,6 +522,6 @@ export async function publishProductToFacebookPage(params: {
     fbPostedAt,
     caption: finalCaption,
     pageName: page.pageName,
-    usedPhotoPost: hasPublicImage,
+    usedPhotoPost: canPostPhoto,
   };
 }
