@@ -164,6 +164,21 @@ const productSchema = new Schema<TProduct>(
       type: Boolean,
       default: false,
     },
+    fbPostId: {
+      type: String,
+      default: '',
+    },
+    fbPostUrl: {
+      type: String,
+      default: '',
+    },
+    fbPostedAt: {
+      type: Date,
+    },
+    fbLastCaption: {
+      type: String,
+      default: '',
+    },
     isDeleted: {
       type: Boolean,
       default: false,

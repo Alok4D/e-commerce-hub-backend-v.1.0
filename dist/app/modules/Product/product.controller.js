@@ -17,6 +17,7 @@ const http_status_1 = __importDefault(require("http-status"));
 const catchAsync_1 = __importDefault(require("../../utlis/catchAsync"));
 const sendResponse_1 = __importDefault(require("../../utlis/sendResponse"));
 const product_service_1 = require("./product.service");
+const product_social_1 = require("./product.social");
 const getAllProducts = (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
     const result = yield product_service_1.ProductServices.getAllProductsFromDB(req.query);
     (0, sendResponse_1.default)(res, {
@@ -73,6 +74,38 @@ const imageSearch = (0, catchAsync_1.default)((req, res) => __awaiter(void 0, vo
         data: result,
     });
 }));
+const getFacebookStatus = (0, catchAsync_1.default)((_req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    const result = yield (0, product_social_1.getFacebookConnectionStatus)();
+    (0, sendResponse_1.default)(res, {
+        statusCode: http_status_1.default.OK,
+        success: true,
+        message: 'Facebook connection status retrieved.',
+        data: result,
+    });
+}));
+const generateFacebookCaption = (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    const result = yield (0, product_social_1.generateFacebookCaptionWithGemini)(req.body);
+    (0, sendResponse_1.default)(res, {
+        statusCode: http_status_1.default.OK,
+        success: true,
+        message: 'AI Facebook caption generated successfully!',
+        data: result,
+    });
+}));
+const publishToFacebook = (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    var _a, _b;
+    const result = yield (0, product_social_1.publishProductToFacebookPage)({
+        productId: req.params.id,
+        caption: (_a = req.body) === null || _a === void 0 ? void 0 : _a.caption,
+        language: (_b = req.body) === null || _b === void 0 ? void 0 : _b.language,
+    });
+    (0, sendResponse_1.default)(res, {
+        statusCode: http_status_1.default.OK,
+        success: true,
+        message: 'Product published to Facebook Page successfully!',
+        data: result,
+    });
+}));
 exports.ProductControllers = {
     getAllProducts,
     getProductBySlug,
@@ -80,4 +113,7 @@ exports.ProductControllers = {
     updateProduct,
     deleteProduct,
     imageSearch,
+    getFacebookStatus,
+    generateFacebookCaption,
+    publishToFacebook,
 };

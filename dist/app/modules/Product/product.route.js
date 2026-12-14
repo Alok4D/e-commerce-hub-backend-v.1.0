@@ -17,7 +17,10 @@ const upload = (0, multer_1.default)({
     limits: { fileSize: 5 * 1024 * 1024 },
 });
 router.get('/', product_controller_1.ProductControllers.getAllProducts);
+router.get('/facebook/status', (0, auth_1.default)(user_constant_1.USER_ROLE.admin), product_controller_1.ProductControllers.getFacebookStatus);
+router.post('/ai-fb-caption', (0, auth_1.default)(user_constant_1.USER_ROLE.admin), (0, validateRequest_1.default)(product_validation_1.ProductValidation.generateFbCaptionValidationSchema), product_controller_1.ProductControllers.generateFacebookCaption);
 router.post('/image-search', upload.single('image'), product_controller_1.ProductControllers.imageSearch);
+router.post('/:id/facebook-post', (0, auth_1.default)(user_constant_1.USER_ROLE.admin), (0, validateRequest_1.default)(product_validation_1.ProductValidation.publishFbPostValidationSchema), product_controller_1.ProductControllers.publishToFacebook);
 router.get('/:slug', product_controller_1.ProductControllers.getProductBySlug);
 router.post('/', (0, auth_1.default)(user_constant_1.USER_ROLE.admin), (0, validateRequest_1.default)(product_validation_1.ProductValidation.createProductValidationSchema), product_controller_1.ProductControllers.createProduct);
 router.patch('/:id', (0, auth_1.default)(user_constant_1.USER_ROLE.admin), (0, validateRequest_1.default)(product_validation_1.ProductValidation.updateProductValidationSchema), product_controller_1.ProductControllers.updateProduct);

@@ -2,6 +2,7 @@
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
+var _a, _b;
 Object.defineProperty(exports, "__esModule", { value: true });
 const dotenv_1 = __importDefault(require("dotenv"));
 const path_1 = __importDefault(require("path"));
@@ -42,4 +43,14 @@ exports.default = {
         api_key: process.env.GEMINI_API_KEY || '',
         model: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
     },
+    facebook: {
+        app_id: process.env.FB_APP_ID || '',
+        app_secret: process.env.FB_APP_SECRET || '',
+        page_id: process.env.FB_PAGE_ID || '',
+        page_access_token: process.env.FB_PAGE_ACCESS_TOKEN || '',
+        graph_version: process.env.FB_GRAPH_VERSION || 'v22.0',
+    },
+    storefront_url: process.env.STOREFRONT_URL ||
+        ((_b = (_a = process.env.CLIENT_URL) === null || _a === void 0 ? void 0 : _a.split(',')[0]) === null || _b === void 0 ? void 0 : _b.trim()) ||
+        'https://e-commerce-hub-frontend-v10.vercel.app',
 };

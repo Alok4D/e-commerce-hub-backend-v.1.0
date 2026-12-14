@@ -41,4 +41,15 @@ export default {
     api_key: process.env.GEMINI_API_KEY || '',
     model: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
   },
+  facebook: {
+    app_id: process.env.FB_APP_ID || '',
+    app_secret: process.env.FB_APP_SECRET || '',
+    page_id: process.env.FB_PAGE_ID || '',
+    page_access_token: process.env.FB_PAGE_ACCESS_TOKEN || '',
+    graph_version: process.env.FB_GRAPH_VERSION || 'v22.0',
+  },
+  storefront_url:
+    process.env.STOREFRONT_URL ||
+    process.env.CLIENT_URL?.split(',')[0]?.trim() ||
+    'https://e-commerce-hub-frontend-v10.vercel.app',
 };

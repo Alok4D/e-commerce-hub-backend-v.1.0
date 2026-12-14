@@ -44,6 +44,10 @@ export interface TProduct {
   popularity: number;
   status: 'published' | 'draft';
   isHot: boolean;
+  fbPostId?: string;
+  fbPostUrl?: string;
+  fbPostedAt?: Date;
+  fbLastCaption?: string;
   isDeleted: boolean;
   createdAt?: Date;
   updatedAt?: Date;

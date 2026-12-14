@@ -46,7 +46,33 @@ const updateProductValidationSchema = z.object({
   body: createProductValidationSchema.shape.body.partial(),
 });
 
+const generateFbCaptionValidationSchema = z.object({
+  body: z.object({
+    title: z.string().trim().min(1),
+    regularPrice: z.number().nonnegative().default(0),
+    salePrice: z.number().nonnegative().optional().nullable(),
+    categoryName: z.string().trim().optional(),
+    brandName: z.string().trim().optional(),
+    warranty: z.string().trim().optional(),
+    moq: z.number().int().min(1).optional(),
+    description: z.string().trim().optional(),
+    specs: z.array(z.string().trim()).optional(),
+    tags: z.array(z.string().trim()).optional(),
+    slug: z.string().trim().optional(),
+    language: z.enum(['banglish', 'bn', 'en']).optional(),
+  }),
+});
+
+const publishFbPostValidationSchema = z.object({
+  body: z.object({
+    caption: z.string().trim().optional(),
+    language: z.enum(['banglish', 'bn', 'en']).optional(),
+  }),
+});
+
 export const ProductValidation = {
   createProductValidationSchema,
   updateProductValidationSchema,
+  generateFbCaptionValidationSchema,
+  publishFbPostValidationSchema,
 };

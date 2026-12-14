@@ -14,10 +14,27 @@ const upload = multer({
 });
 
 router.get('/', ProductControllers.getAllProducts);
+router.get(
+  '/facebook/status',
+  auth(USER_ROLE.admin),
+  ProductControllers.getFacebookStatus,
+);
+router.post(
+  '/ai-fb-caption',
+  auth(USER_ROLE.admin),
+  validateRequest(ProductValidation.generateFbCaptionValidationSchema),
+  ProductControllers.generateFacebookCaption,
+);
 router.post(
   '/image-search',
   upload.single('image'),
   ProductControllers.imageSearch,
+);
+router.post(
+  '/:id/facebook-post',
+  auth(USER_ROLE.admin),
+  validateRequest(ProductValidation.publishFbPostValidationSchema),
+  ProductControllers.publishToFacebook,
 );
 router.get('/:slug', ProductControllers.getProductBySlug);
 

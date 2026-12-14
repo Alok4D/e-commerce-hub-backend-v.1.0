@@ -45,7 +45,31 @@ const createProductValidationSchema = zod_1.z.object({
 const updateProductValidationSchema = zod_1.z.object({
     body: createProductValidationSchema.shape.body.partial(),
 });
+const generateFbCaptionValidationSchema = zod_1.z.object({
+    body: zod_1.z.object({
+        title: zod_1.z.string().trim().min(1),
+        regularPrice: zod_1.z.number().nonnegative().default(0),
+        salePrice: zod_1.z.number().nonnegative().optional().nullable(),
+        categoryName: zod_1.z.string().trim().optional(),
+        brandName: zod_1.z.string().trim().optional(),
+        warranty: zod_1.z.string().trim().optional(),
+        moq: zod_1.z.number().int().min(1).optional(),
+        description: zod_1.z.string().trim().optional(),
+        specs: zod_1.z.array(zod_1.z.string().trim()).optional(),
+        tags: zod_1.z.array(zod_1.z.string().trim()).optional(),
+        slug: zod_1.z.string().trim().optional(),
+        language: zod_1.z.enum(['banglish', 'bn', 'en']).optional(),
+    }),
+});
+const publishFbPostValidationSchema = zod_1.z.object({
+    body: zod_1.z.object({
+        caption: zod_1.z.string().trim().optional(),
+        language: zod_1.z.enum(['banglish', 'bn', 'en']).optional(),
+    }),
+});
 exports.ProductValidation = {
     createProductValidationSchema,
     updateProductValidationSchema,
+    generateFbCaptionValidationSchema,
+    publishFbPostValidationSchema,
 };

@@ -2,6 +2,11 @@ import httpStatus from 'http-status';
 import catchAsync from '../../utlis/catchAsync';
 import sendResponse from '../../utlis/sendResponse';
 import { ProductServices } from './product.service';
+import {
+  generateFacebookCaptionWithGemini,
+  getFacebookConnectionStatus,
+  publishProductToFacebookPage,
+} from './product.social';
 
 const getAllProducts = catchAsync(async (req, res) => {
   const result = await ProductServices.getAllProductsFromDB(req.query);
@@ -67,6 +72,40 @@ const imageSearch = catchAsync(async (req, res) => {
   });
 });
 
+const getFacebookStatus = catchAsync(async (_req, res) => {
+  const result = await getFacebookConnectionStatus();
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'Facebook connection status retrieved.',
+    data: result,
+  });
+});
+
+const generateFacebookCaption = catchAsync(async (req, res) => {
+  const result = await generateFacebookCaptionWithGemini(req.body);
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'AI Facebook caption generated successfully!',
+    data: result,
+  });
+});
+
+const publishToFacebook = catchAsync(async (req, res) => {
+  const result = await publishProductToFacebookPage({
+    productId: req.params.id,
+    caption: req.body?.caption,
+    language: req.body?.language,
+  });
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'Product published to Facebook Page successfully!',
+    data: result,
+  });
+});
+
 export const ProductControllers = {
   getAllProducts,
   getProductBySlug,
@@ -74,4 +113,7 @@ export const ProductControllers = {
   updateProduct,
   deleteProduct,
   imageSearch,
+  getFacebookStatus,
+  generateFacebookCaption,
+  publishToFacebook,
 };
