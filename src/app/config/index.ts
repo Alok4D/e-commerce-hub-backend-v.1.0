@@ -52,4 +52,8 @@ export default {
     process.env.STOREFRONT_URL ||
     process.env.CLIENT_URL?.split(',')[0]?.trim() ||
     'https://e-commerce-hub-frontend-v10.vercel.app',
+  stripe: {
+    secret_key: (process.env.STRIPE_SECRET_KEY || '').trim(),
+    webhook_secret: (process.env.STRIPE_WEBHOOK_SECRET || '').trim(),
+  },
 };

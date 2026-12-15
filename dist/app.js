@@ -9,6 +9,7 @@ const express_1 = __importDefault(require("express"));
 const config_1 = __importDefault(require("./app/config"));
 const globalErrorHandler_1 = __importDefault(require("./app/middlwares/globalErrorHandler"));
 const notFound_1 = __importDefault(require("./app/middlwares/notFound"));
+const payment_controller_1 = require("./app/modules/Payment/payment.controller");
 const routes_1 = __importDefault(require("./app/routes"));
 const app = (0, express_1.default)();
 const envOrigins = (config_1.default.client_url || '')
@@ -21,6 +22,8 @@ const allowedOrigins = Array.from(new Set([
     'http://localhost:3000',
     'http://127.0.0.1:3000',
 ]));
+// Stripe webhook needs raw request body for signature verification before express.json()
+app.post('/api/v1/payment/stripe/webhook', express_1.default.raw({ type: 'application/json' }), payment_controller_1.PaymentControllers.stripeWebhook);
 // Parsers
 app.use(express_1.default.json());
 app.use((0, cookie_parser_1.default)());

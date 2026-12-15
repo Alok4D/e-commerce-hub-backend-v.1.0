@@ -15,12 +15,11 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.OrderRoutes = void 0;
 const express_1 = __importDefault(require("express"));
 const http_status_1 = __importDefault(require("http-status"));
-const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const zod_1 = require("zod");
-const config_1 = __importDefault(require("../../config"));
 const auth_1 = __importDefault(require("../../middlwares/auth"));
 const validateRequest_1 = __importDefault(require("../../middlwares/validateRequest"));
 const catchAsync_1 = __importDefault(require("../../utlis/catchAsync"));
+const extractOptionalUserId_1 = require("../../utlis/extractOptionalUserId");
 const sendResponse_1 = __importDefault(require("../../utlis/sendResponse"));
 const user_constant_1 = require("../user/user.constant");
 const order_service_1 = require("./order.service");
@@ -43,22 +42,6 @@ const trackOrderSchema = zod_1.z.object({
         email: zod_1.z.string().email(),
     }),
 });
-function extractOptionalUserId(authHeader) {
-    if (!authHeader)
-        return undefined;
-    const token = authHeader.startsWith('Bearer ')
-        ? authHeader.slice(7).trim()
-        : authHeader.trim();
-    if (!token)
-        return undefined;
-    try {
-        const decoded = jsonwebtoken_1.default.verify(token, config_1.default.jwt_access_secret);
-        return typeof decoded.userId === 'string' ? decoded.userId : undefined;
-    }
-    catch (_a) {
-        return undefined;
-    }
-}
 router.post('/send-otp', (0, validateRequest_1.default)(sendOtpSchema), (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
     const result = yield order_service_1.OrderServices.sendCheckoutOtp(req.body.email, req.body.customerName);
     (0, sendResponse_1.default)(res, {
@@ -87,7 +70,7 @@ router.post('/track', (0, validateRequest_1.default)(trackOrderSchema), (0, catc
     });
 })));
 router.post('/', (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    const userId = extractOptionalUserId(req.headers.authorization);
+    const userId = (0, extractOptionalUserId_1.extractOptionalUserId)(req.headers.authorization);
     const result = yield order_service_1.OrderServices.createOrder(req.body, userId);
     (0, sendResponse_1.default)(res, {
         statusCode: http_status_1.default.CREATED,

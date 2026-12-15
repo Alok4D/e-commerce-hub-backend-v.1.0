@@ -8,6 +8,7 @@ import { CategoryRoutes } from '../modules/Category/category.route';
 import { ContactRoutes } from '../modules/Contact/contact.route';
 import { CouponRoutes } from '../modules/Coupon/coupon.route';
 import { OrderRoutes } from '../modules/Order/order.route';
+import { PaymentRoutes } from '../modules/Payment/payment.route';
 import { ProductRoutes } from '../modules/Product/product.route';
 import { ReviewRoutes } from '../modules/Review/review.route';
 import { StorefrontRoutes } from '../modules/Storefront/storefront.route';
@@ -30,6 +31,7 @@ const moduleRoutes = [
   { path: '/wishlist', route: WishlistRoutes },
   { path: '/coupons', route: CouponRoutes },
   { path: '/orders', route: OrderRoutes },
+  { path: '/payment', route: PaymentRoutes },
   { path: '/reviews', route: ReviewRoutes },
   { path: '/blogs', route: BlogRoutes },
   { path: '/contact', route: ContactRoutes },

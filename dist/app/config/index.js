@@ -53,4 +53,8 @@ exports.default = {
     storefront_url: process.env.STOREFRONT_URL ||
         ((_b = (_a = process.env.CLIENT_URL) === null || _a === void 0 ? void 0 : _a.split(',')[0]) === null || _b === void 0 ? void 0 : _b.trim()) ||
         'https://e-commerce-hub-frontend-v10.vercel.app',
+    stripe: {
+        secret_key: (process.env.STRIPE_SECRET_KEY || '').trim(),
+        webhook_secret: (process.env.STRIPE_WEBHOOK_SECRET || '').trim(),
+    },
 };

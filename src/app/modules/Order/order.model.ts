@@ -7,7 +7,12 @@ export type TOrderStatus =
   | 'Completed'
   | 'Cancelled';
 
-export type TPaymentStatus = 'Paid' | 'Unpaid (COD)' | 'Refunded';
+export type TPaymentStatus =
+  | 'Paid'
+  | 'Unpaid (COD)'
+  | 'Pending'
+  | 'Failed'
+  | 'Refunded';
 
 export interface TOrderItem {
   product: Types.ObjectId;
@@ -41,6 +46,8 @@ export interface TOrder {
   };
   shippingMethod: string;
   paymentMethod:
+    | 'Stripe'
+    | 'SSLCommerz'
     | 'PayPal'
     | 'Direct bank transfer'
     | 'Check payments'
@@ -53,6 +60,9 @@ export interface TOrder {
   totalAmount: number;
   couponCode?: string;
   otpVerified: boolean;
+  transactionId?: string;
+  stripeSessionId?: string;
+  stockDeducted?: boolean;
   orderNotes?: string;
   items: TOrderItem[];
   trackingSteps: TTrackingStep[];
@@ -105,6 +115,8 @@ const orderSchema = new Schema<TOrder>(
     paymentMethod: {
       type: String,
       enum: [
+        'Stripe',
+        'SSLCommerz',
         'PayPal',
         'Direct bank transfer',
         'Check payments',
@@ -114,7 +126,7 @@ const orderSchema = new Schema<TOrder>(
     },
     paymentStatus: {
       type: String,
-      enum: ['Paid', 'Unpaid (COD)', 'Refunded'],
+      enum: ['Paid', 'Unpaid (COD)', 'Pending', 'Failed', 'Refunded'],
       default: 'Unpaid (COD)',
     },
     orderStatus: {
@@ -128,6 +140,9 @@ const orderSchema = new Schema<TOrder>(
     totalAmount: { type: Number, required: true, min: 0 },
     couponCode: { type: String, default: '' },
     otpVerified: { type: Boolean, default: false },
+    transactionId: { type: String, default: '' },
+    stripeSessionId: { type: String, default: '', index: true },
+    stockDeducted: { type: Boolean, default: true },
     orderNotes: { type: String, default: '' },
     items: { type: [orderItemSchema], required: true },
     trackingSteps: { type: [trackingStepSchema], default: [] },

@@ -104,23 +104,15 @@ const verifyCheckoutOtp = (email, otp) => __awaiter(void 0, void 0, void 0, func
     const otpVerificationToken = jsonwebtoken_1.default.sign({ email: normalized, purpose: 'checkout_otp' }, config_1.default.jwt_access_secret, { expiresIn: '15m' });
     return { otpVerified: true, otpVerificationToken };
 });
-const createOrder = (payload, userId) => __awaiter(void 0, void 0, void 0, function* () {
+const prepareOrderDraft = (payload) => __awaiter(void 0, void 0, void 0, function* () {
     var _a;
-    const token = String(payload.otpVerificationToken || '');
-    if (!token) {
-        throw new AppError_1.default(http_status_1.default.BAD_REQUEST, 'OTP verification is required before placing an order.');
-    }
-    let decodedOtp;
-    try {
-        decodedOtp = jsonwebtoken_1.default.verify(token, config_1.default.jwt_access_secret);
-    }
-    catch (_b) {
-        throw new AppError_1.default(http_status_1.default.BAD_REQUEST, 'Order OTP verification expired. Please verify OTP again.');
-    }
-    const customerEmail = String(payload.customerEmail || '').trim().toLowerCase();
-    if (decodedOtp.purpose !== 'checkout_otp' ||
-        decodedOtp.email !== customerEmail) {
-        throw new AppError_1.default(http_status_1.default.BAD_REQUEST, 'OTP token does not match customer email.');
+    const customerEmail = String(payload.customerEmail || '')
+        .trim()
+        .toLowerCase();
+    const customerName = String(payload.customerName || '').trim();
+    const customerPhone = String(payload.customerPhone || '').trim();
+    if (!customerEmail || !customerName || !customerPhone) {
+        throw new AppError_1.default(http_status_1.default.BAD_REQUEST, 'Customer name, email, and phone are required.');
     }
     const rawItems = Array.isArray(payload.items) ? payload.items : [];
     if (rawItems.length === 0) {
@@ -154,15 +146,11 @@ const createOrder = (payload, userId) => __awaiter(void 0, void 0, void 0, funct
             price,
             categoriesLabel: (catDoc === null || catDoc === void 0 ? void 0 : catDoc.name) || 'Electronics',
         });
-        const nextStock = product.stock - qty;
-        yield product_model_1.Product.findByIdAndUpdate(product._id, {
-            stock: nextStock,
-            outOfStock: nextStock <= 0,
-            $inc: { popularity: qty },
-        });
     }
+    subtotal = Math.round(subtotal * 100) / 100;
     let discountAmount = 0;
     let couponCode = '';
+    let couponId;
     if (typeof payload.couponCode === 'string' && payload.couponCode.trim()) {
         const code = payload.couponCode.trim().toUpperCase();
         const coupon = yield coupon_model_1.Coupon.findOne({ code, isActive: true });
@@ -171,11 +159,11 @@ const createOrder = (payload, userId) => __awaiter(void 0, void 0, void 0, funct
             coupon.usageCount < coupon.usageLimit &&
             subtotal >= coupon.minSpend) {
             couponCode = coupon.code;
+            couponId = String(coupon._id);
             discountAmount =
                 coupon.discountType === 'percentage'
                     ? Math.round(((subtotal * coupon.discountValue) / 100) * 100) / 100
                     : Math.min(subtotal, coupon.discountValue);
-            yield coupon_model_1.Coupon.findByIdAndUpdate(coupon._id, { $inc: { usageCount: 1 } });
         }
     }
     const rawMethod = String(payload.shippingMethod || 'Standard delivery');
@@ -188,7 +176,6 @@ const createOrder = (payload, userId) => __awaiter(void 0, void 0, void 0, funct
             ? 'Free shipping'
             : 'Standard delivery ($15)';
     const totalAmount = Math.max(0, Math.round((subtotal - discountAmount + shippingCost) * 100) / 100);
-    const paymentMethod = 'Cash on delivery';
     const orderNumber = `ELC-${Math.floor(1000 + Math.random() * 9000)}-${Date.now()
         .toString()
         .slice(-3)}`;
@@ -203,52 +190,109 @@ const createOrder = (payload, userId) => __awaiter(void 0, void 0, void 0, funct
             'Address pending',
         postcode: rawAddr.postcode || '',
     };
-    const now = new Date();
-    const created = yield order_model_1.Order.create({
+    return {
         orderNumber,
-        user: userId || undefined,
-        customerName: payload.customerName,
+        customerName,
         customerEmail,
-        customerPhone: payload.customerPhone,
+        customerPhone,
         shippingAddress,
         shippingMethod,
-        paymentMethod,
-        paymentStatus: 'Unpaid (COD)',
-        orderStatus: 'Pending',
         subtotal,
         shippingCost,
         discountAmount,
         totalAmount,
         couponCode,
-        otpVerified: true,
-        orderNotes: payload.orderNotes || '',
+        couponId,
+        orderNotes: String(payload.orderNotes || ''),
         items: orderItems,
-        trackingSteps: buildTrackingSteps('Pending', now),
-    });
-    if (userId) {
-        yield cart_model_1.Cart.findOneAndUpdate({ user: userId }, { items: [] });
-        yield user_model_1.User.findByIdAndUpdate(userId, {
-            $inc: { points: Math.floor(totalAmount) },
-        });
-    }
-    (0, sendEmail_1.sendEmail)({
-        to: customerEmail,
-        subject: `Electro Store - Order Confirmation #${orderNumber}`,
-        text: `Thank you for your order #${orderNumber}. Total: $${totalAmount.toFixed(2)} (Cash on delivery).`,
-        html: `
+    };
+});
+function applyOrderEffects(order) {
+    return __awaiter(this, void 0, void 0, function* () {
+        yield adjustStockForItems(order.items, 'deduct', true);
+        if (order.couponCode) {
+            yield coupon_model_1.Coupon.findOneAndUpdate({ code: order.couponCode }, { $inc: { usageCount: 1 } });
+        }
+        if (order.user) {
+            yield cart_model_1.Cart.findOneAndUpdate({ user: order.user }, { items: [] });
+            yield user_model_1.User.findByIdAndUpdate(order.user, {
+                $inc: { points: Math.floor(order.totalAmount) },
+            });
+        }
+        (0, sendEmail_1.sendEmail)({
+            to: order.customerEmail,
+            subject: `Electro Store - Order Confirmation #${order.orderNumber}`,
+            text: `Thank you for your order #${order.orderNumber}. Total: $${order.totalAmount.toFixed(2)} (${order.paymentMethod}).`,
+            html: `
       <div style="font-family: Arial, sans-serif; max-width: 540px; margin: 0 auto; border: 1px solid #ebebeb; padding: 24px;">
-        <h2 style="margin: 0 0 12px; color: #000000;">Order Confirmed (#${orderNumber})</h2>
-        <p style="color: #555555; font-size: 14px;">Hi ${payload.customerName},</p>
-        <p style="color: #555555; font-size: 14px;">We have received your Cash on Delivery order. Here is your summary:</p>
-        <p style="font-size: 14px; color: #000;"><strong>Subtotal:</strong> $${subtotal.toFixed(2)}<br/><strong>Shipping (${shippingMethod}):</strong> $${shippingCost.toFixed(2)}<br/>${discountAmount > 0 ? `<strong>Discount (${couponCode}):</strong> -$${discountAmount.toFixed(2)}<br/>` : ''}<strong>Total (COD):</strong> $${totalAmount.toFixed(2)}</p>
-        <p style="color: #888888; font-size: 12px;">You can track this order anytime using Order ID <strong>#${orderNumber}</strong> and email <strong>${customerEmail}</strong>.</p>
+        <h2 style="margin: 0 0 12px; color: #000000;">Order Confirmed (#${order.orderNumber})</h2>
+        <p style="color: #555555; font-size: 14px;">Hi ${order.customerName},</p>
+        <p style="color: #555555; font-size: 14px;">We have received your order (${order.paymentMethod}). Here is your summary:</p>
+        <p style="font-size: 14px; color: #000;"><strong>Subtotal:</strong> $${order.subtotal.toFixed(2)}<br/><strong>Shipping (${order.shippingMethod}):</strong> $${order.shippingCost.toFixed(2)}<br/>${order.discountAmount > 0 ? `<strong>Discount (${order.couponCode}):</strong> -$${order.discountAmount.toFixed(2)}<br/>` : ''}<strong>Total:</strong> $${order.totalAmount.toFixed(2)}</p>
+        <p style="color: #888888; font-size: 12px;">You can track this order anytime using Order ID <strong>#${order.orderNumber}</strong> and email <strong>${order.customerEmail}</strong>.</p>
       </div>
     `,
-    }).catch(() => { });
+        }).catch(() => { });
+    });
+}
+const createOrder = (payload, userId) => __awaiter(void 0, void 0, void 0, function* () {
+    const token = String(payload.otpVerificationToken || '');
+    if (!token) {
+        throw new AppError_1.default(http_status_1.default.BAD_REQUEST, 'OTP verification is required before placing an order.');
+    }
+    let decodedOtp;
+    try {
+        decodedOtp = jsonwebtoken_1.default.verify(token, config_1.default.jwt_access_secret);
+    }
+    catch (_a) {
+        throw new AppError_1.default(http_status_1.default.BAD_REQUEST, 'Order OTP verification expired. Please verify OTP again.');
+    }
+    const draft = yield prepareOrderDraft(payload);
+    if (decodedOtp.purpose !== 'checkout_otp' ||
+        decodedOtp.email !== draft.customerEmail) {
+        throw new AppError_1.default(http_status_1.default.BAD_REQUEST, 'OTP token does not match customer email.');
+    }
+    const now = new Date();
+    const created = yield order_model_1.Order.create({
+        orderNumber: draft.orderNumber,
+        user: userId || undefined,
+        customerName: draft.customerName,
+        customerEmail: draft.customerEmail,
+        customerPhone: draft.customerPhone,
+        shippingAddress: draft.shippingAddress,
+        shippingMethod: draft.shippingMethod,
+        paymentMethod: 'Cash on delivery',
+        paymentStatus: 'Unpaid (COD)',
+        orderStatus: 'Pending',
+        subtotal: draft.subtotal,
+        shippingCost: draft.shippingCost,
+        discountAmount: draft.discountAmount,
+        totalAmount: draft.totalAmount,
+        couponCode: draft.couponCode,
+        otpVerified: true,
+        stockDeducted: true,
+        orderNotes: draft.orderNotes,
+        items: draft.items,
+        trackingSteps: buildTrackingSteps('Pending', now),
+    });
+    yield applyOrderEffects({
+        items: draft.items,
+        couponCode: draft.couponCode,
+        user: userId,
+        totalAmount: draft.totalAmount,
+        orderNumber: draft.orderNumber,
+        customerName: draft.customerName,
+        customerEmail: draft.customerEmail,
+        subtotal: draft.subtotal,
+        shippingMethod: draft.shippingMethod,
+        shippingCost: draft.shippingCost,
+        discountAmount: draft.discountAmount,
+        paymentMethod: 'Cash on delivery',
+    });
     return created;
 });
-function adjustStockForItems(items, direction) {
-    return __awaiter(this, void 0, void 0, function* () {
+function adjustStockForItems(items_1, direction_1) {
+    return __awaiter(this, arguments, void 0, function* (items, direction, incrementPopularity = false) {
         for (const item of items) {
             const product = yield product_model_1.Product.findById(item.product);
             if (!product)
@@ -256,13 +300,43 @@ function adjustStockForItems(items, direction) {
             const nextStock = direction === 'restore'
                 ? product.stock + item.qty
                 : Math.max(0, product.stock - item.qty);
-            yield product_model_1.Product.findByIdAndUpdate(product._id, {
-                stock: nextStock,
-                outOfStock: nextStock <= 0,
-            });
+            yield product_model_1.Product.findByIdAndUpdate(product._id, Object.assign({ stock: nextStock, outOfStock: nextStock <= 0 }, (direction === 'deduct' && incrementPopularity
+                ? { $inc: { popularity: item.qty } }
+                : {})));
         }
     });
 }
+const finalizeOnlinePaidOrder = (orderId, transactionId) => __awaiter(void 0, void 0, void 0, function* () {
+    const existing = yield order_model_1.Order.findById(orderId);
+    if (!existing) {
+        throw new AppError_1.default(http_status_1.default.NOT_FOUND, 'Order not found!');
+    }
+    if (existing.paymentStatus === 'Paid') {
+        return existing;
+    }
+    const nextStatus = existing.orderStatus === 'Pending' ? 'Processing' : existing.orderStatus;
+    const updated = yield order_model_1.Order.findOneAndUpdate({ _id: orderId, paymentStatus: { $ne: 'Paid' } }, {
+        $set: Object.assign(Object.assign({ paymentStatus: 'Paid', orderStatus: nextStatus, stockDeducted: true }, (transactionId ? { transactionId } : {})), { trackingSteps: buildTrackingSteps(nextStatus, existing.createdAt || new Date()) }),
+    }, { new: true });
+    if (!updated) {
+        return (yield order_model_1.Order.findById(orderId));
+    }
+    yield applyOrderEffects({
+        items: updated.items,
+        couponCode: updated.couponCode,
+        user: updated.user,
+        totalAmount: updated.totalAmount,
+        orderNumber: updated.orderNumber,
+        customerName: updated.customerName,
+        customerEmail: updated.customerEmail,
+        subtotal: updated.subtotal,
+        shippingMethod: updated.shippingMethod,
+        shippingCost: updated.shippingCost,
+        discountAmount: updated.discountAmount,
+        paymentMethod: updated.paymentMethod,
+    });
+    return updated;
+});
 const getMyOrders = (userId, email) => __awaiter(void 0, void 0, void 0, function* () {
     return order_model_1.Order.find({
         $or: [{ user: userId }, { customerEmail: email.toLowerCase() }],
@@ -283,8 +357,14 @@ const cancelMyOrder = (userId, email, orderId) => __awaiter(void 0, void 0, void
     }
     order.orderStatus = 'Cancelled';
     order.trackingSteps = buildTrackingSteps('Cancelled', order.createdAt || new Date());
+    const shouldRestore = order.stockDeducted !== false;
+    if (shouldRestore) {
+        order.stockDeducted = false;
+    }
     yield order.save();
-    yield adjustStockForItems(order.items, 'restore');
+    if (shouldRestore) {
+        yield adjustStockForItems(order.items, 'restore');
+    }
     return order;
 });
 const trackOrder = (orderNumber, email) => __awaiter(void 0, void 0, void 0, function* () {
@@ -324,11 +404,17 @@ const updateOrderStatusAdmin = (id, payload) => __awaiter(void 0, void 0, void 0
         order.orderStatus = payload.orderStatus;
         order.trackingSteps = buildTrackingSteps(payload.orderStatus, order.createdAt || new Date());
         if (prevStatus !== 'Cancelled' && payload.orderStatus === 'Cancelled') {
-            yield adjustStockForItems(order.items, 'restore');
+            if (order.stockDeducted !== false) {
+                yield adjustStockForItems(order.items, 'restore');
+                order.stockDeducted = false;
+            }
         }
         else if (prevStatus === 'Cancelled' &&
             payload.orderStatus !== 'Cancelled') {
-            yield adjustStockForItems(order.items, 'deduct');
+            if (!order.stockDeducted) {
+                yield adjustStockForItems(order.items, 'deduct');
+                order.stockDeducted = true;
+            }
         }
         if (payload.orderStatus === 'Completed' &&
             order.paymentMethod === 'Cash on delivery' &&
@@ -371,6 +457,9 @@ const getAdminOverviewAnalytics = () => __awaiter(void 0, void 0, void 0, functi
     };
 });
 exports.OrderServices = {
+    buildTrackingSteps,
+    prepareOrderDraft,
+    finalizeOnlinePaidOrder,
     sendCheckoutOtp,
     verifyCheckoutOtp,
     createOrder,
