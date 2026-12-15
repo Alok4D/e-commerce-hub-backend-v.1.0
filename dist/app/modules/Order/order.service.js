@@ -266,7 +266,9 @@ function adjustStockForItems(items, direction) {
 const getMyOrders = (userId, email) => __awaiter(void 0, void 0, void 0, function* () {
     return order_model_1.Order.find({
         $or: [{ user: userId }, { customerEmail: email.toLowerCase() }],
-    }).sort('-createdAt');
+    })
+        .populate('items.product', 'slug')
+        .sort('-createdAt');
 });
 const cancelMyOrder = (userId, email, orderId) => __awaiter(void 0, void 0, void 0, function* () {
     const order = yield order_model_1.Order.findOne({

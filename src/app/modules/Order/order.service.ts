@@ -329,7 +329,9 @@ async function adjustStockForItems(
 const getMyOrders = async (userId: string, email: string) => {
   return Order.find({
     $or: [{ user: userId }, { customerEmail: email.toLowerCase() }],
-  }).sort('-createdAt');
+  })
+    .populate('items.product', 'slug')
+    .sort('-createdAt');
 };
 
 const cancelMyOrder = async (userId: string, email: string, orderId: string) => {
