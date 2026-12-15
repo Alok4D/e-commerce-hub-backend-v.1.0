@@ -38,6 +38,8 @@ const orderSchema = new mongoose_1.Schema({
     paymentMethod: {
         type: String,
         enum: [
+            'Stripe',
+            'SSLCommerz',
             'PayPal',
             'Direct bank transfer',
             'Check payments',
@@ -47,7 +49,7 @@ const orderSchema = new mongoose_1.Schema({
     },
     paymentStatus: {
         type: String,
-        enum: ['Paid', 'Unpaid (COD)', 'Refunded'],
+        enum: ['Paid', 'Unpaid (COD)', 'Pending', 'Failed', 'Refunded'],
         default: 'Unpaid (COD)',
     },
     orderStatus: {
@@ -61,6 +63,9 @@ const orderSchema = new mongoose_1.Schema({
     totalAmount: { type: Number, required: true, min: 0 },
     couponCode: { type: String, default: '' },
     otpVerified: { type: Boolean, default: false },
+    transactionId: { type: String, default: '' },
+    stripeSessionId: { type: String, default: '', index: true },
+    stockDeducted: { type: Boolean, default: true },
     orderNotes: { type: String, default: '' },
     items: { type: [orderItemSchema], required: true },
     trackingSteps: { type: [trackingStepSchema], default: [] },

@@ -13,6 +13,8 @@ import { sendEmail } from '../../utlis/sendEmail';
 import {
   CheckoutOtp,
   Order,
+  TOrder,
+  TOrderItem,
   TOrderStatus,
   TPaymentStatus,
 } from './order.model';
@@ -116,39 +118,36 @@ const verifyCheckoutOtp = async (email: string, otp: string) => {
   return { otpVerified: true, otpVerificationToken };
 };
 
-const createOrder = async (
+export interface PreparedOrderDraft {
+  orderNumber: string;
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string;
+  shippingAddress: TOrder['shippingAddress'];
+  shippingMethod: string;
+  subtotal: number;
+  shippingCost: number;
+  discountAmount: number;
+  totalAmount: number;
+  couponCode: string;
+  couponId?: string;
+  orderNotes: string;
+  items: TOrderItem[];
+}
+
+const prepareOrderDraft = async (
   payload: Record<string, unknown>,
-  userId?: string,
-) => {
-  const token = String(payload.otpVerificationToken || '');
-  if (!token) {
-    throw new AppError(
-      httpStatus.BAD_REQUEST,
-      'OTP verification is required before placing an order.',
-    );
-  }
+): Promise<PreparedOrderDraft> => {
+  const customerEmail = String(payload.customerEmail || '')
+    .trim()
+    .toLowerCase();
+  const customerName = String(payload.customerName || '').trim();
+  const customerPhone = String(payload.customerPhone || '').trim();
 
-  let decodedOtp: { email?: string; purpose?: string };
-  try {
-    decodedOtp = jwt.verify(
-      token,
-      config.jwt_access_secret as string,
-    ) as { email?: string; purpose?: string };
-  } catch {
+  if (!customerEmail || !customerName || !customerPhone) {
     throw new AppError(
       httpStatus.BAD_REQUEST,
-      'Order OTP verification expired. Please verify OTP again.',
-    );
-  }
-
-  const customerEmail = String(payload.customerEmail || '').trim().toLowerCase();
-  if (
-    decodedOtp.purpose !== 'checkout_otp' ||
-    decodedOtp.email !== customerEmail
-  ) {
-    throw new AppError(
-      httpStatus.BAD_REQUEST,
-      'OTP token does not match customer email.',
+      'Customer name, email, and phone are required.',
     );
   }
 
@@ -158,7 +157,7 @@ const createOrder = async (
   }
 
   let subtotal = 0;
-  const orderItems = [];
+  const orderItems: TOrderItem[] = [];
 
   for (const item of rawItems as Array<{
     productId: string;
@@ -197,17 +196,13 @@ const createOrder = async (
       price,
       categoriesLabel: catDoc?.name || 'Electronics',
     });
-
-    const nextStock = product.stock - qty;
-    await Product.findByIdAndUpdate(product._id, {
-      stock: nextStock,
-      outOfStock: nextStock <= 0,
-      $inc: { popularity: qty },
-    });
   }
+
+  subtotal = Math.round(subtotal * 100) / 100;
 
   let discountAmount = 0;
   let couponCode = '';
+  let couponId: string | undefined;
   if (typeof payload.couponCode === 'string' && payload.couponCode.trim()) {
     const code = payload.couponCode.trim().toUpperCase();
     const coupon = await Coupon.findOne({ code, isActive: true });
@@ -218,11 +213,11 @@ const createOrder = async (
       subtotal >= coupon.minSpend
     ) {
       couponCode = coupon.code;
+      couponId = String(coupon._id);
       discountAmount =
         coupon.discountType === 'percentage'
           ? Math.round(((subtotal * coupon.discountValue) / 100) * 100) / 100
           : Math.min(subtotal, coupon.discountValue);
-      await Coupon.findByIdAndUpdate(coupon._id, { $inc: { usageCount: 1 } });
     }
   }
 
@@ -241,8 +236,6 @@ const createOrder = async (
     Math.round((subtotal - discountAmount + shippingCost) * 100) / 100,
   );
 
-  const paymentMethod = 'Cash on delivery' as const;
-
   const orderNumber = `ELC-${Math.floor(1000 + Math.random() * 9000)}-${Date.now()
     .toString()
     .slice(-3)}`;
@@ -260,50 +253,144 @@ const createOrder = async (
     postcode: rawAddr.postcode || '',
   };
 
-  const now = new Date();
-  const created = await Order.create({
+  return {
     orderNumber,
-    user: userId || undefined,
-    customerName: payload.customerName,
+    customerName,
     customerEmail,
-    customerPhone: payload.customerPhone,
+    customerPhone,
     shippingAddress,
     shippingMethod,
-    paymentMethod,
-    paymentStatus: 'Unpaid (COD)',
-    orderStatus: 'Pending',
     subtotal,
     shippingCost,
     discountAmount,
     totalAmount,
     couponCode,
-    otpVerified: true,
-    orderNotes: payload.orderNotes || '',
+    couponId,
+    orderNotes: String(payload.orderNotes || ''),
     items: orderItems,
-    trackingSteps: buildTrackingSteps('Pending', now),
-  });
+  };
+};
 
-  if (userId) {
-    await Cart.findOneAndUpdate({ user: userId }, { items: [] });
-    await User.findByIdAndUpdate(userId, {
-      $inc: { points: Math.floor(totalAmount) },
+async function applyOrderEffects(order: {
+  items: Array<{ product: unknown; qty: number }>;
+  couponCode?: string;
+  user?: unknown;
+  totalAmount: number;
+  orderNumber: string;
+  customerName: string;
+  customerEmail: string;
+  subtotal: number;
+  shippingMethod: string;
+  shippingCost: number;
+  discountAmount: number;
+  paymentMethod: string;
+}) {
+  await adjustStockForItems(order.items, 'deduct', true);
+
+  if (order.couponCode) {
+    await Coupon.findOneAndUpdate(
+      { code: order.couponCode },
+      { $inc: { usageCount: 1 } },
+    );
+  }
+
+  if (order.user) {
+    await Cart.findOneAndUpdate({ user: order.user }, { items: [] });
+    await User.findByIdAndUpdate(order.user, {
+      $inc: { points: Math.floor(order.totalAmount) },
     });
   }
 
   sendEmail({
-    to: customerEmail,
-    subject: `Electro Store - Order Confirmation #${orderNumber}`,
-    text: `Thank you for your order #${orderNumber}. Total: $${totalAmount.toFixed(2)} (Cash on delivery).`,
+    to: order.customerEmail,
+    subject: `Electro Store - Order Confirmation #${order.orderNumber}`,
+    text: `Thank you for your order #${order.orderNumber}. Total: $${order.totalAmount.toFixed(2)} (${order.paymentMethod}).`,
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 540px; margin: 0 auto; border: 1px solid #ebebeb; padding: 24px;">
-        <h2 style="margin: 0 0 12px; color: #000000;">Order Confirmed (#${orderNumber})</h2>
-        <p style="color: #555555; font-size: 14px;">Hi ${payload.customerName},</p>
-        <p style="color: #555555; font-size: 14px;">We have received your Cash on Delivery order. Here is your summary:</p>
-        <p style="font-size: 14px; color: #000;"><strong>Subtotal:</strong> $${subtotal.toFixed(2)}<br/><strong>Shipping (${shippingMethod}):</strong> $${shippingCost.toFixed(2)}<br/>${discountAmount > 0 ? `<strong>Discount (${couponCode}):</strong> -$${discountAmount.toFixed(2)}<br/>` : ''}<strong>Total (COD):</strong> $${totalAmount.toFixed(2)}</p>
-        <p style="color: #888888; font-size: 12px;">You can track this order anytime using Order ID <strong>#${orderNumber}</strong> and email <strong>${customerEmail}</strong>.</p>
+        <h2 style="margin: 0 0 12px; color: #000000;">Order Confirmed (#${order.orderNumber})</h2>
+        <p style="color: #555555; font-size: 14px;">Hi ${order.customerName},</p>
+        <p style="color: #555555; font-size: 14px;">We have received your order (${order.paymentMethod}). Here is your summary:</p>
+        <p style="font-size: 14px; color: #000;"><strong>Subtotal:</strong> $${order.subtotal.toFixed(2)}<br/><strong>Shipping (${order.shippingMethod}):</strong> $${order.shippingCost.toFixed(2)}<br/>${order.discountAmount > 0 ? `<strong>Discount (${order.couponCode}):</strong> -$${order.discountAmount.toFixed(2)}<br/>` : ''}<strong>Total:</strong> $${order.totalAmount.toFixed(2)}</p>
+        <p style="color: #888888; font-size: 12px;">You can track this order anytime using Order ID <strong>#${order.orderNumber}</strong> and email <strong>${order.customerEmail}</strong>.</p>
       </div>
     `,
   }).catch(() => {});
+}
+
+const createOrder = async (
+  payload: Record<string, unknown>,
+  userId?: string,
+) => {
+  const token = String(payload.otpVerificationToken || '');
+  if (!token) {
+    throw new AppError(
+      httpStatus.BAD_REQUEST,
+      'OTP verification is required before placing an order.',
+    );
+  }
+
+  let decodedOtp: { email?: string; purpose?: string };
+  try {
+    decodedOtp = jwt.verify(
+      token,
+      config.jwt_access_secret as string,
+    ) as { email?: string; purpose?: string };
+  } catch {
+    throw new AppError(
+      httpStatus.BAD_REQUEST,
+      'Order OTP verification expired. Please verify OTP again.',
+    );
+  }
+
+  const draft = await prepareOrderDraft(payload);
+  if (
+    decodedOtp.purpose !== 'checkout_otp' ||
+    decodedOtp.email !== draft.customerEmail
+  ) {
+    throw new AppError(
+      httpStatus.BAD_REQUEST,
+      'OTP token does not match customer email.',
+    );
+  }
+
+  const now = new Date();
+  const created = await Order.create({
+    orderNumber: draft.orderNumber,
+    user: userId || undefined,
+    customerName: draft.customerName,
+    customerEmail: draft.customerEmail,
+    customerPhone: draft.customerPhone,
+    shippingAddress: draft.shippingAddress,
+    shippingMethod: draft.shippingMethod,
+    paymentMethod: 'Cash on delivery',
+    paymentStatus: 'Unpaid (COD)',
+    orderStatus: 'Pending',
+    subtotal: draft.subtotal,
+    shippingCost: draft.shippingCost,
+    discountAmount: draft.discountAmount,
+    totalAmount: draft.totalAmount,
+    couponCode: draft.couponCode,
+    otpVerified: true,
+    stockDeducted: true,
+    orderNotes: draft.orderNotes,
+    items: draft.items,
+    trackingSteps: buildTrackingSteps('Pending', now),
+  });
+
+  await applyOrderEffects({
+    items: draft.items,
+    couponCode: draft.couponCode,
+    user: userId,
+    totalAmount: draft.totalAmount,
+    orderNumber: draft.orderNumber,
+    customerName: draft.customerName,
+    customerEmail: draft.customerEmail,
+    subtotal: draft.subtotal,
+    shippingMethod: draft.shippingMethod,
+    shippingCost: draft.shippingCost,
+    discountAmount: draft.discountAmount,
+    paymentMethod: 'Cash on delivery',
+  });
 
   return created;
 };
@@ -311,6 +398,7 @@ const createOrder = async (
 async function adjustStockForItems(
   items: Array<{ product: unknown; qty: number }>,
   direction: 'restore' | 'deduct',
+  incrementPopularity = false,
 ) {
   for (const item of items) {
     const product = await Product.findById(item.product);
@@ -322,9 +410,66 @@ async function adjustStockForItems(
     await Product.findByIdAndUpdate(product._id, {
       stock: nextStock,
       outOfStock: nextStock <= 0,
+      ...(direction === 'deduct' && incrementPopularity
+        ? { $inc: { popularity: item.qty } }
+        : {}),
     });
   }
 }
+
+const finalizeOnlinePaidOrder = async (
+  orderId: string,
+  transactionId?: string,
+) => {
+  const existing = await Order.findById(orderId);
+  if (!existing) {
+    throw new AppError(httpStatus.NOT_FOUND, 'Order not found!');
+  }
+  if (existing.paymentStatus === 'Paid') {
+    return existing;
+  }
+
+  const nextStatus: TOrderStatus =
+    existing.orderStatus === 'Pending' ? 'Processing' : existing.orderStatus;
+
+  const updated = await Order.findOneAndUpdate(
+    { _id: orderId, paymentStatus: { $ne: 'Paid' } },
+    {
+      $set: {
+        paymentStatus: 'Paid',
+        orderStatus: nextStatus,
+        stockDeducted: true,
+        ...(transactionId ? { transactionId } : {}),
+        trackingSteps: buildTrackingSteps(
+          nextStatus,
+          existing.createdAt || new Date(),
+        ),
+      },
+    },
+    { new: true },
+  );
+
+  if (!updated) {
+    return (await Order.findById(orderId))!;
+  }
+
+  await applyOrderEffects({
+    items: updated.items,
+    couponCode: updated.couponCode,
+    user: updated.user,
+    totalAmount: updated.totalAmount,
+    orderNumber: updated.orderNumber,
+    customerName: updated.customerName,
+    customerEmail: updated.customerEmail,
+    subtotal: updated.subtotal,
+    shippingMethod: updated.shippingMethod,
+    shippingCost: updated.shippingCost,
+    discountAmount: updated.discountAmount,
+    paymentMethod: updated.paymentMethod,
+  });
+
+  return updated;
+};
 
 const getMyOrders = async (userId: string, email: string) => {
   return Order.find({
@@ -350,8 +495,14 @@ const cancelMyOrder = async (userId: string, email: string, orderId: string) => 
   }
   order.orderStatus = 'Cancelled';
   order.trackingSteps = buildTrackingSteps('Cancelled', order.createdAt || new Date());
+  const shouldRestore = order.stockDeducted !== false;
+  if (shouldRestore) {
+    order.stockDeducted = false;
+  }
   await order.save();
-  await adjustStockForItems(order.items, 'restore');
+  if (shouldRestore) {
+    await adjustStockForItems(order.items, 'restore');
+  }
   return order;
 };
 
@@ -404,12 +555,18 @@ const updateOrderStatusAdmin = async (
       order.createdAt || new Date(),
     );
     if (prevStatus !== 'Cancelled' && payload.orderStatus === 'Cancelled') {
-      await adjustStockForItems(order.items, 'restore');
+      if (order.stockDeducted !== false) {
+        await adjustStockForItems(order.items, 'restore');
+        order.stockDeducted = false;
+      }
     } else if (
       prevStatus === 'Cancelled' &&
       payload.orderStatus !== 'Cancelled'
     ) {
-      await adjustStockForItems(order.items, 'deduct');
+      if (!order.stockDeducted) {
+        await adjustStockForItems(order.items, 'deduct');
+        order.stockDeducted = true;
+      }
     }
     if (
       payload.orderStatus === 'Completed' &&
@@ -460,6 +617,9 @@ const getAdminOverviewAnalytics = async () => {
 };
 
 export const OrderServices = {
+  buildTrackingSteps,
+  prepareOrderDraft,
+  finalizeOnlinePaidOrder,
   sendCheckoutOtp,
   verifyCheckoutOtp,
   createOrder,

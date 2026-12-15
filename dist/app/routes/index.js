@@ -10,6 +10,7 @@ const category_route_1 = require("../modules/Category/category.route");
 const contact_route_1 = require("../modules/Contact/contact.route");
 const coupon_route_1 = require("../modules/Coupon/coupon.route");
 const order_route_1 = require("../modules/Order/order.route");
+const payment_route_1 = require("../modules/Payment/payment.route");
 const product_route_1 = require("../modules/Product/product.route");
 const review_route_1 = require("../modules/Review/review.route");
 const storefront_route_1 = require("../modules/Storefront/storefront.route");
@@ -30,6 +31,7 @@ const moduleRoutes = [
     { path: '/wishlist', route: wishlist_route_1.WishlistRoutes },
     { path: '/coupons', route: coupon_route_1.CouponRoutes },
     { path: '/orders', route: order_route_1.OrderRoutes },
+    { path: '/payment', route: payment_route_1.PaymentRoutes },
     { path: '/reviews', route: review_route_1.ReviewRoutes },
     { path: '/blogs', route: blog_route_1.BlogRoutes },
     { path: '/contact', route: contact_route_1.ContactRoutes },

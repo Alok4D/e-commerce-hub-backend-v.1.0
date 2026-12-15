@@ -1,11 +1,10 @@
 import express from 'express';
 import httpStatus from 'http-status';
-import jwt, { JwtPayload } from 'jsonwebtoken';
 import { z } from 'zod';
-import config from '../../config';
 import auth from '../../middlwares/auth';
 import validateRequest from '../../middlwares/validateRequest';
 import catchAsync from '../../utlis/catchAsync';
+import { extractOptionalUserId } from '../../utlis/extractOptionalUserId';
 import sendResponse from '../../utlis/sendResponse';
 import { USER_ROLE } from '../user/user.constant';
 import { OrderServices } from './order.service';
@@ -32,23 +31,6 @@ const trackOrderSchema = z.object({
     email: z.string().email(),
   }),
 });
-
-function extractOptionalUserId(authHeader?: string): string | undefined {
-  if (!authHeader) return undefined;
-  const token = authHeader.startsWith('Bearer ')
-    ? authHeader.slice(7).trim()
-    : authHeader.trim();
-  if (!token) return undefined;
-  try {
-    const decoded = jwt.verify(
-      token,
-      config.jwt_access_secret as string,
-    ) as JwtPayload;
-    return typeof decoded.userId === 'string' ? decoded.userId : undefined;
-  } catch {
-    return undefined;
-  }
-}
 
 router.post(
   '/send-otp',

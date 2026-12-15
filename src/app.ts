@@ -4,6 +4,7 @@ import express, { Application, Request, Response } from 'express';
 import config from './app/config';
 import globalErrorHandler from './app/middlwares/globalErrorHandler';
 import notFound from './app/middlwares/notFound';
+import { PaymentControllers } from './app/modules/Payment/payment.controller';
 import router from './app/routes';
 
 const app: Application = express();
@@ -20,6 +21,13 @@ const allowedOrigins = Array.from(
     'http://localhost:3000',
     'http://127.0.0.1:3000',
   ]),
+);
+
+// Stripe webhook needs raw request body for signature verification before express.json()
+app.post(
+  '/api/v1/payment/stripe/webhook',
+  express.raw({ type: 'application/json' }),
+  PaymentControllers.stripeWebhook,
 );
 
 // Parsers
