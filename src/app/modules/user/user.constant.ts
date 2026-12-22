@@ -1,5 +1,6 @@
 export const USER_ROLE = {
   user: 'user',
+  vendor: 'vendor',
   admin: 'admin',
 } as const;
 

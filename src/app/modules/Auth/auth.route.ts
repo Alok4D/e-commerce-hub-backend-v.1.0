@@ -14,6 +14,12 @@ router.post(
 );
 
 router.post(
+  '/vendor-register',
+  validateRequest(AuthValidation.vendorRegisterValidationSchema),
+  AuthControllers.registerVendor,
+);
+
+router.post(
   '/login',
   validateRequest(AuthValidation.loginValidationSchema),
   AuthControllers.loginUser,
@@ -35,7 +41,7 @@ router.post('/logout', AuthControllers.logoutUser);
 
 router.post(
   '/change-password',
-  auth(USER_ROLE.user, USER_ROLE.admin),
+  auth(USER_ROLE.user, USER_ROLE.vendor, USER_ROLE.admin),
   validateRequest(AuthValidation.changePasswordValidationSchema),
   AuthControllers.changePassword,
 );

@@ -16,6 +16,14 @@ export type TPaymentStatus =
 
 export interface TOrderItem {
   product: Types.ObjectId;
+  vendor?: Types.ObjectId;
+  vendorUser?: Types.ObjectId;
+  sellerName?: string;
+  itemStatus?: TOrderStatus;
+  commissionRate?: number;
+  commissionAmount?: number;
+  vendorNetAmount?: number;
+  creditedToWallet?: boolean;
   title: string;
   image: string;
   qty: number;
@@ -73,6 +81,18 @@ export interface TOrder {
 const orderItemSchema = new Schema<TOrderItem>(
   {
     product: { type: Schema.Types.ObjectId, ref: 'Product', required: true },
+    vendor: { type: Schema.Types.ObjectId, ref: 'VendorProfile', index: true },
+    vendorUser: { type: Schema.Types.ObjectId, ref: 'User' },
+    sellerName: { type: String, default: 'Electro Official Store' },
+    itemStatus: {
+      type: String,
+      enum: ['Pending', 'Processing', 'Shipped', 'Completed', 'Cancelled'],
+      default: 'Pending',
+    },
+    commissionRate: { type: Number, default: 0 },
+    commissionAmount: { type: Number, default: 0 },
+    vendorNetAmount: { type: Number, default: 0 },
+    creditedToWallet: { type: Boolean, default: false },
     title: { type: String, required: true },
     image: { type: String, required: true },
     qty: { type: Number, required: true, min: 1 },

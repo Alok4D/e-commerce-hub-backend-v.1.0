@@ -71,7 +71,7 @@ const userSchema = new Schema<TUser, UserModel>(
     },
     role: {
       type: String,
-      enum: ['user', 'admin'],
+      enum: ['user', 'vendor', 'admin'],
       default: 'user',
     },
     authProvider: {

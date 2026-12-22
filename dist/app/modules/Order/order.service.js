@@ -23,6 +23,7 @@ const category_model_1 = require("../Category/category.model");
 const coupon_model_1 = require("../Coupon/coupon.model");
 const product_model_1 = require("../Product/product.model");
 const user_model_1 = require("../user/user.model");
+const vendor_model_1 = require("../Vendor/vendor.model");
 const otp_1 = require("../../utlis/otp");
 const sendEmail_1 = require("../../utlis/sendEmail");
 const order_model_1 = require("./order.model");
@@ -105,7 +106,7 @@ const verifyCheckoutOtp = (email, otp) => __awaiter(void 0, void 0, void 0, func
     return { otpVerified: true, otpVerificationToken };
 });
 const prepareOrderDraft = (payload) => __awaiter(void 0, void 0, void 0, function* () {
-    var _a;
+    var _a, _b;
     const customerEmail = String(payload.customerEmail || '')
         .trim()
         .toLowerCase();
@@ -124,7 +125,9 @@ const prepareOrderDraft = (payload) => __awaiter(void 0, void 0, void 0, functio
         const product = yield product_model_1.Product.findOne({
             _id: item.productId,
             isDeleted: false,
-        }).populate('category', 'name');
+        })
+            .populate('category', 'name')
+            .populate('vendor', 'shopName commissionRate user');
         if (!product) {
             throw new AppError_1.default(http_status_1.default.NOT_FOUND, 'Ordered product not found!');
         }
@@ -136,16 +139,23 @@ const prepareOrderDraft = (payload) => __awaiter(void 0, void 0, void 0, functio
             throw new AppError_1.default(http_status_1.default.BAD_REQUEST, `Insufficient stock for ${product.title}. Available: ${product.stock}`);
         }
         const price = product.effectivePrice;
-        subtotal += price * qty;
+        const lineTotal = Math.round(price * qty * 100) / 100;
+        subtotal += lineTotal;
         const catDoc = product.category;
-        orderItems.push({
-            product: product._id,
-            title: product.title,
-            image: product.frontImage,
-            qty,
-            price,
-            categoriesLabel: (catDoc === null || catDoc === void 0 ? void 0 : catDoc.name) || 'Electronics',
-        });
+        const vendorDoc = product.vendor;
+        const commissionRate = vendorDoc ? Number((_b = vendorDoc.commissionRate) !== null && _b !== void 0 ? _b : 10) : 0;
+        const commissionAmount = vendorDoc
+            ? Math.round(((lineTotal * commissionRate) / 100) * 100) / 100
+            : 0;
+        const vendorNetAmount = vendorDoc
+            ? Math.round((lineTotal - commissionAmount) * 100) / 100
+            : lineTotal;
+        orderItems.push(Object.assign(Object.assign(Object.assign({ product: product._id }, ((vendorDoc === null || vendorDoc === void 0 ? void 0 : vendorDoc._id) ? { vendor: vendorDoc._id } : {})), ((vendorDoc === null || vendorDoc === void 0 ? void 0 : vendorDoc.user)
+            ? { vendorUser: vendorDoc.user }
+            : {})), { sellerName: (vendorDoc === null || vendorDoc === void 0 ? void 0 : vendorDoc.shopName) || product.sellerName || 'Electro Official Store', itemStatus: 'Pending', commissionRate,
+            commissionAmount,
+            vendorNetAmount, creditedToWallet: false, title: product.title, image: product.frontImage, qty,
+            price, categoriesLabel: (catDoc === null || catDoc === void 0 ? void 0 : catDoc.name) || 'Electronics' }));
     }
     subtotal = Math.round(subtotal * 100) / 100;
     let discountAmount = 0;
@@ -306,6 +316,32 @@ function adjustStockForItems(items_1, direction_1) {
         }
     });
 }
+function creditVendorWalletsForOrder(orderId) {
+    return __awaiter(this, void 0, void 0, function* () {
+        var _a;
+        const order = yield order_model_1.Order.findById(orderId);
+        if (!order || order.paymentStatus !== 'Paid' || order.orderStatus === 'Cancelled') {
+            return;
+        }
+        for (let idx = 0; idx < order.items.length; idx += 1) {
+            const item = order.items[idx];
+            const isItemDone = item.itemStatus === 'Completed' || order.orderStatus === 'Completed';
+            if (!item.vendor ||
+                item.creditedToWallet ||
+                item.itemStatus === 'Cancelled' ||
+                !isItemDone) {
+                continue;
+            }
+            const net = Number((_a = item.vendorNetAmount) !== null && _a !== void 0 ? _a : item.price * item.qty);
+            const res = yield order_model_1.Order.updateOne({ _id: order._id, [`items.${idx}.creditedToWallet`]: { $ne: true } }, { $set: { [`items.${idx}.creditedToWallet`]: true } });
+            if (res.modifiedCount > 0 && net > 0) {
+                yield vendor_model_1.VendorProfile.findByIdAndUpdate(item.vendor, {
+                    $inc: { totalEarned: Math.round(net * 100) / 100 },
+                });
+            }
+        }
+    });
+}
 const finalizeOnlinePaidOrder = (orderId, transactionId) => __awaiter(void 0, void 0, void 0, function* () {
     const existing = yield order_model_1.Order.findById(orderId);
     if (!existing) {
@@ -315,8 +351,11 @@ const finalizeOnlinePaidOrder = (orderId, transactionId) => __awaiter(void 0, vo
         return existing;
     }
     const nextStatus = existing.orderStatus === 'Pending' ? 'Processing' : existing.orderStatus;
+    const updatedItems = existing.items.map((it) => (Object.assign(Object.assign({}, (typeof it.toObject === 'function'
+        ? (it.toObject())
+        : it)), { itemStatus: it.itemStatus === 'Pending' ? nextStatus : it.itemStatus })));
     const updated = yield order_model_1.Order.findOneAndUpdate({ _id: orderId, paymentStatus: { $ne: 'Paid' } }, {
-        $set: Object.assign(Object.assign({ paymentStatus: 'Paid', orderStatus: nextStatus, stockDeducted: true }, (transactionId ? { transactionId } : {})), { trackingSteps: buildTrackingSteps(nextStatus, existing.createdAt || new Date()) }),
+        $set: Object.assign(Object.assign({ paymentStatus: 'Paid', orderStatus: nextStatus, stockDeducted: true, items: updatedItems }, (transactionId ? { transactionId } : {})), { trackingSteps: buildTrackingSteps(nextStatus, existing.createdAt || new Date()) }),
     }, { new: true });
     if (!updated) {
         return (yield order_model_1.Order.findById(orderId));
@@ -408,6 +447,9 @@ const updateOrderStatusAdmin = (id, payload) => __awaiter(void 0, void 0, void 0
                 yield adjustStockForItems(order.items, 'restore');
                 order.stockDeducted = false;
             }
+            order.items.forEach((it) => {
+                it.itemStatus = 'Cancelled';
+            });
         }
         else if (prevStatus === 'Cancelled' &&
             payload.orderStatus !== 'Cancelled') {
@@ -415,6 +457,16 @@ const updateOrderStatusAdmin = (id, payload) => __awaiter(void 0, void 0, void 0
                 yield adjustStockForItems(order.items, 'deduct');
                 order.stockDeducted = true;
             }
+            order.items.forEach((it) => {
+                it.itemStatus = payload.orderStatus;
+            });
+        }
+        else {
+            order.items.forEach((it) => {
+                if (it.itemStatus !== 'Cancelled') {
+                    it.itemStatus = payload.orderStatus;
+                }
+            });
         }
         if (payload.orderStatus === 'Completed' &&
             order.paymentMethod === 'Cash on delivery' &&
@@ -427,6 +479,95 @@ const updateOrderStatusAdmin = (id, payload) => __awaiter(void 0, void 0, void 0
         order.paymentStatus = payload.paymentStatus;
     }
     yield order.save();
+    yield creditVendorWalletsForOrder(String(order._id));
+    return order;
+});
+const getVendorOrders = (userId, query) => __awaiter(void 0, void 0, void 0, function* () {
+    const vendor = yield vendor_model_1.VendorProfile.findOne({ user: userId });
+    if (!vendor) {
+        throw new AppError_1.default(http_status_1.default.NOT_FOUND, 'Vendor store profile not found.');
+    }
+    const filter = { 'items.vendor': vendor._id };
+    if (typeof query.searchTerm === 'string' && query.searchTerm.trim()) {
+        const q = query.searchTerm.trim();
+        filter.$or = [
+            { orderNumber: { $regex: q, $options: 'i' } },
+            { customerName: { $regex: q, $options: 'i' } },
+            { customerPhone: { $regex: q, $options: 'i' } },
+        ];
+    }
+    const orders = yield order_model_1.Order.find(filter).sort('-createdAt');
+    return orders
+        .map((o) => {
+        var _a;
+        const vendorItems = o.items.filter((it) => String(it.vendor) === String(vendor._id));
+        const vendorSubtotal = vendorItems.reduce((s, it) => s + it.price * it.qty, 0);
+        const vendorCommission = vendorItems.reduce((s, it) => s + Number(it.commissionAmount || 0), 0);
+        const vendorNet = vendorItems.reduce((s, it) => { var _a; return s + Number((_a = it.vendorNetAmount) !== null && _a !== void 0 ? _a : it.price * it.qty); }, 0);
+        const vendorOrderStatus = ((_a = vendorItems[0]) === null || _a === void 0 ? void 0 : _a.itemStatus) || o.orderStatus;
+        return {
+            _id: o._id,
+            orderNumber: o.orderNumber,
+            customerName: o.customerName,
+            customerEmail: o.customerEmail,
+            customerPhone: o.customerPhone,
+            shippingAddress: o.shippingAddress,
+            shippingMethod: o.shippingMethod,
+            paymentMethod: o.paymentMethod,
+            paymentStatus: o.paymentStatus,
+            orderStatus: o.orderStatus,
+            vendorOrderStatus,
+            vendorSubtotal: Math.round(vendorSubtotal * 100) / 100,
+            vendorCommission: Math.round(vendorCommission * 100) / 100,
+            vendorNet: Math.round(vendorNet * 100) / 100,
+            items: vendorItems,
+            createdAt: o.createdAt,
+        };
+    })
+        .filter((o) => typeof query.status === 'string' && query.status !== 'All'
+        ? o.vendorOrderStatus === query.status
+        : true);
+});
+const updateVendorOrderStatus = (userId, orderId, nextStatus) => __awaiter(void 0, void 0, void 0, function* () {
+    const vendor = yield vendor_model_1.VendorProfile.findOne({ user: userId });
+    if (!vendor) {
+        throw new AppError_1.default(http_status_1.default.NOT_FOUND, 'Vendor store profile not found.');
+    }
+    const order = yield order_model_1.Order.findOne({ _id: orderId, 'items.vendor': vendor._id });
+    if (!order) {
+        throw new AppError_1.default(http_status_1.default.NOT_FOUND, 'Order not found for your store.');
+    }
+    if (order.orderStatus === 'Cancelled') {
+        throw new AppError_1.default(http_status_1.default.BAD_REQUEST, 'Cannot update a cancelled order.');
+    }
+    order.items.forEach((it) => {
+        if (String(it.vendor) === String(vendor._id) && it.itemStatus !== 'Cancelled') {
+            it.itemStatus = nextStatus;
+        }
+    });
+    const activeItems = order.items.filter((it) => it.itemStatus !== 'Cancelled');
+    const statusRank = {
+        Pending: 0,
+        Processing: 1,
+        Shipped: 2,
+        Completed: 3,
+        Cancelled: 4,
+    };
+    if (activeItems.length > 0) {
+        const minRank = Math.min(...activeItems.map((it) => { var _a; return (_a = statusRank[it.itemStatus || 'Pending']) !== null && _a !== void 0 ? _a : 0; }));
+        const derived = Object.keys(statusRank).find((k) => statusRank[k] === minRank);
+        if (derived && derived !== order.orderStatus) {
+            order.orderStatus = derived;
+            order.trackingSteps = buildTrackingSteps(derived, order.createdAt || new Date());
+        }
+    }
+    if (order.orderStatus === 'Completed' &&
+        order.paymentMethod === 'Cash on delivery' &&
+        order.paymentStatus === 'Unpaid (COD)') {
+        order.paymentStatus = 'Paid';
+    }
+    yield order.save();
+    yield creditVendorWalletsForOrder(String(order._id));
     return order;
 });
 const getAdminOverviewAnalytics = () => __awaiter(void 0, void 0, void 0, function* () {
@@ -468,5 +609,7 @@ exports.OrderServices = {
     trackOrder,
     getAllOrdersAdmin,
     updateOrderStatusAdmin,
+    getVendorOrders,
+    updateVendorOrderStatus,
     getAdminOverviewAnalytics,
 };

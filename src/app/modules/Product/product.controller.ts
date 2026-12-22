@@ -19,6 +19,19 @@ const getAllProducts = catchAsync(async (req, res) => {
   });
 });
 
+const getVendorProducts = catchAsync(async (req, res) => {
+  const result = await ProductServices.getVendorProductsFromDB(
+    req.user.userId,
+    req.query,
+  );
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: 'Vendor products retrieved successfully!',
+    data: result,
+  });
+});
+
 const getProductBySlug = catchAsync(async (req, res) => {
   const result = await ProductServices.getProductBySlug(req.params.slug);
   sendResponse(res, {
@@ -30,17 +43,26 @@ const getProductBySlug = catchAsync(async (req, res) => {
 });
 
 const createProduct = catchAsync(async (req, res) => {
-  const result = await ProductServices.createProduct(req.body);
+  const result = await ProductServices.createProduct(req.body, {
+    userId: req.user.userId,
+    role: req.user.role,
+  });
   sendResponse(res, {
     statusCode: httpStatus.CREATED,
     success: true,
-    message: 'Product created successfully!',
+    message:
+      req.user.role === 'vendor'
+        ? 'Product submitted for Admin approval!'
+        : 'Product created successfully!',
     data: result,
   });
 });
 
 const updateProduct = catchAsync(async (req, res) => {
-  const result = await ProductServices.updateProduct(req.params.id, req.body);
+  const result = await ProductServices.updateProduct(req.params.id, req.body, {
+    userId: req.user.userId,
+    role: req.user.role,
+  });
   sendResponse(res, {
     statusCode: httpStatus.OK,
     success: true,
@@ -49,8 +71,28 @@ const updateProduct = catchAsync(async (req, res) => {
   });
 });
 
+const approveOrRejectProduct = catchAsync(async (req, res) => {
+  const result = await ProductServices.approveOrRejectProduct(
+    req.params.id,
+    req.body.status,
+    req.body.rejectionReason,
+  );
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message:
+      req.body.status === 'published'
+        ? 'Product approved and published!'
+        : 'Product marked as rejected.',
+    data: result,
+  });
+});
+
 const deleteProduct = catchAsync(async (req, res) => {
-  await ProductServices.deleteProduct(req.params.id);
+  await ProductServices.deleteProduct(req.params.id, {
+    userId: req.user.userId,
+    role: req.user.role,
+  });
   sendResponse(res, {
     statusCode: httpStatus.OK,
     success: true,
@@ -108,9 +150,11 @@ const publishToFacebook = catchAsync(async (req, res) => {
 
 export const ProductControllers = {
   getAllProducts,
+  getVendorProducts,
   getProductBySlug,
   createProduct,
   updateProduct,
+  approveOrRejectProduct,
   deleteProduct,
   imageSearch,
   getFacebookStatus,

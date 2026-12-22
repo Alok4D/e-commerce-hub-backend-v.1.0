@@ -18,6 +18,9 @@ export interface TProduct {
   category: Types.ObjectId;
   subcategory?: string;
   brand: Types.ObjectId;
+  vendor?: Types.ObjectId;
+  ownerUser?: Types.ObjectId;
+  vendorSlug?: string;
   sellerName: string;
   verifiedSeller: boolean;
   regularPrice: number;
@@ -42,7 +45,8 @@ export interface TProduct {
   rating: number;
   reviewsCount: number;
   popularity: number;
-  status: 'published' | 'draft';
+  status: 'published' | 'pending_approval' | 'rejected' | 'draft';
+  rejectionReason?: string;
   isHot: boolean;
   fbPostId?: string;
   fbPostUrl?: string;

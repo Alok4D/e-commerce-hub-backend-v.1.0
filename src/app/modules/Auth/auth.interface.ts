@@ -7,6 +7,17 @@ export type TRegisterUser = {
   password: string;
 };
 
+export type TRegisterVendor = {
+  name?: string;
+  fullName?: string;
+  email: string;
+  password: string;
+  shopName: string;
+  businessPhone?: string;
+  businessAddress?: string;
+  description?: string;
+};
+
 export type TLoginUser = {
   email: string;
   password: string;

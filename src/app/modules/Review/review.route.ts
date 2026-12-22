@@ -166,6 +166,56 @@ router.post(
 );
 
 router.get(
+  '/vendor/my',
+  auth(USER_ROLE.vendor),
+  catchAsync(async (req, res) => {
+    const vendorProducts = await Product.find({
+      ownerUser: req.user.userId,
+      isDeleted: false,
+    }).select('_id');
+    const productIds = vendorProducts.map((p) => p._id);
+    const reviews = await Review.find({ product: { $in: productIds } })
+      .populate('product', 'title slug frontImage')
+      .sort('-createdAt');
+    sendResponse(res, {
+      statusCode: httpStatus.OK,
+      success: true,
+      message: 'Vendor product reviews retrieved!',
+      data: reviews,
+    });
+  }),
+);
+
+router.patch(
+  '/:id/reply',
+  auth(USER_ROLE.vendor),
+  catchAsync(async (req, res) => {
+    const existing = await Review.findById(req.params.id).populate(
+      'product',
+      'ownerUser',
+    );
+    if (!existing) {
+      throw new AppError(httpStatus.NOT_FOUND, 'Review not found!');
+    }
+    const prod = existing.product as unknown as { ownerUser?: unknown } | null;
+    if (!prod || String(prod.ownerUser) !== req.user.userId) {
+      throw new AppError(
+        httpStatus.FORBIDDEN,
+        'You can only reply to reviews on your own products.',
+      );
+    }
+    existing.adminReply = String(req.body?.replyText || '').trim();
+    await existing.save();
+    sendResponse(res, {
+      statusCode: httpStatus.OK,
+      success: true,
+      message: 'Reply saved successfully!',
+      data: existing,
+    });
+  }),
+);
+
+router.get(
   '/',
   auth(USER_ROLE.admin),
   catchAsync(async (_req, res) => {

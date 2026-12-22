@@ -19,6 +19,7 @@ const config_1 = __importDefault(require("../../config"));
 const AppError_1 = __importDefault(require("../../errors/AppError"));
 const brand_model_1 = require("../Brand/brand.model");
 const category_model_1 = require("../Category/category.model");
+const vendor_model_1 = require("../Vendor/vendor.model");
 const product_model_1 = require("./product.model");
 const toSlug = (val) => val
     .toLowerCase()
@@ -42,11 +43,17 @@ function computePricingFields(regularPrice, salePrice, stock = 0) {
 }
 const getAllProductsFromDB = (query) => __awaiter(void 0, void 0, void 0, function* () {
     const filter = { isDeleted: false };
-    if (query.status === 'published' || query.status === 'draft') {
+    if (query.status === 'published' ||
+        query.status === 'draft' ||
+        query.status === 'pending_approval' ||
+        query.status === 'rejected') {
         filter.status = query.status;
     }
     else if (query.includeDrafts !== 'true') {
         filter.status = 'published';
+    }
+    if (typeof query.vendorSlug === 'string' && query.vendorSlug.trim()) {
+        filter.vendorSlug = query.vendorSlug.trim().toLowerCase();
     }
     if (typeof query.searchTerm === 'string' && query.searchTerm.trim()) {
         const term = query.searchTerm.trim();
@@ -154,6 +161,7 @@ const getAllProductsFromDB = (query) => __awaiter(void 0, void 0, void 0, functi
         product_model_1.Product.find(filter)
             .populate('category', 'name slug image')
             .populate('brand', 'name slug logo')
+            .populate('vendor', 'shopName shopSlug verifiedBadge')
             .sort(sortExpr)
             .skip(skip)
             .limit(limit),
@@ -169,6 +177,34 @@ const getAllProductsFromDB = (query) => __awaiter(void 0, void 0, void 0, functi
         data,
     };
 });
+const getVendorProductsFromDB = (userId, query) => __awaiter(void 0, void 0, void 0, function* () {
+    const vendor = yield vendor_model_1.VendorProfile.findOne({ user: userId });
+    if (!vendor) {
+        throw new AppError_1.default(http_status_1.default.NOT_FOUND, 'Vendor store profile not found.');
+    }
+    const filter = {
+        isDeleted: false,
+        vendor: vendor._id,
+    };
+    if (query.status === 'published' ||
+        query.status === 'pending_approval' ||
+        query.status === 'rejected' ||
+        query.status === 'draft') {
+        filter.status = query.status;
+    }
+    if (typeof query.searchTerm === 'string' && query.searchTerm.trim()) {
+        const term = query.searchTerm.trim();
+        filter.$or = [
+            { title: { $regex: term, $options: 'i' } },
+            { sku: { $regex: term, $options: 'i' } },
+        ];
+    }
+    const data = yield product_model_1.Product.find(filter)
+        .populate('category', 'name slug image')
+        .populate('brand', 'name slug logo')
+        .sort('-createdAt');
+    return { vendor, data };
+});
 const getProductBySlug = (slugOrId) => __awaiter(void 0, void 0, void 0, function* () {
     var _a;
     const queryFilter = mongoose_1.Types.ObjectId.isValid(slugOrId)
@@ -176,7 +212,8 @@ const getProductBySlug = (slugOrId) => __awaiter(void 0, void 0, void 0, functio
         : { slug: slugOrId.toLowerCase(), isDeleted: false };
     const product = yield product_model_1.Product.findOne(queryFilter)
         .populate('category', 'name slug image subcategories')
-        .populate('brand', 'name slug logo');
+        .populate('brand', 'name slug logo')
+        .populate('vendor', 'shopName shopSlug shopLogo verifiedBadge');
     if (!product) {
         throw new AppError_1.default(http_status_1.default.NOT_FOUND, 'Product not found!');
     }
@@ -197,7 +234,7 @@ const getProductBySlug = (slugOrId) => __awaiter(void 0, void 0, void 0, functio
         related,
     };
 });
-const createProduct = (payload) => __awaiter(void 0, void 0, void 0, function* () {
+const createProduct = (payload, actor) => __awaiter(void 0, void 0, void 0, function* () {
     var _a;
     const title = String(payload.title || '').trim();
     const slug = payload.slug
@@ -206,6 +243,25 @@ const createProduct = (payload) => __awaiter(void 0, void 0, void 0, function* (
     const skuExists = yield product_model_1.Product.findOne({ sku: payload.sku, isDeleted: false });
     if (skuExists) {
         throw new AppError_1.default(http_status_1.default.CONFLICT, 'A product with this SKU already exists!');
+    }
+    let vendorOverrides = {};
+    if ((actor === null || actor === void 0 ? void 0 : actor.role) === 'vendor') {
+        const vendor = yield vendor_model_1.VendorProfile.findOne({ user: actor.userId });
+        if (!vendor) {
+            throw new AppError_1.default(http_status_1.default.NOT_FOUND, 'Vendor store not found.');
+        }
+        if (vendor.status !== 'approved') {
+            throw new AppError_1.default(http_status_1.default.FORBIDDEN, 'Your store must be approved by Admin before adding products.');
+        }
+        vendorOverrides = {
+            vendor: vendor._id,
+            ownerUser: vendor.user,
+            sellerName: vendor.shopName,
+            vendorSlug: vendor.shopSlug,
+            verifiedSeller: vendor.verifiedBadge,
+            status: payload.status === 'draft' ? 'draft' : 'pending_approval',
+            rejectionReason: '',
+        };
     }
     const regularPrice = Number(payload.regularPrice);
     const salePrice = payload.salePrice ? Number(payload.salePrice) : undefined;
@@ -216,18 +272,36 @@ const createProduct = (payload) => __awaiter(void 0, void 0, void 0, function* (
     const images = Array.isArray(payload.images) && payload.images.length > 0
         ? payload.images
         : [frontImage, backImage];
-    const created = yield product_model_1.Product.create(Object.assign(Object.assign(Object.assign({}, payload), { slug,
+    const created = yield product_model_1.Product.create(Object.assign(Object.assign(Object.assign(Object.assign({}, payload), vendorOverrides), { slug,
         backImage,
         images }), computed));
     return created.populate([
         { path: 'category', select: 'name slug' },
         { path: 'brand', select: 'name slug' },
+        { path: 'vendor', select: 'shopName shopSlug verifiedBadge' },
     ]);
 });
-const updateProduct = (id, payload) => __awaiter(void 0, void 0, void 0, function* () {
+const updateProduct = (id, payload, actor) => __awaiter(void 0, void 0, void 0, function* () {
     const existing = yield product_model_1.Product.findOne({ _id: id, isDeleted: false });
     if (!existing) {
         throw new AppError_1.default(http_status_1.default.NOT_FOUND, 'Product not found!');
+    }
+    let vendorOverrides = {};
+    if ((actor === null || actor === void 0 ? void 0 : actor.role) === 'vendor') {
+        if (String(existing.ownerUser) !== actor.userId) {
+            throw new AppError_1.default(http_status_1.default.FORBIDDEN, 'You can only edit products from your own store.');
+        }
+        const vendor = yield vendor_model_1.VendorProfile.findOne({ user: actor.userId });
+        if (!vendor || vendor.status !== 'approved') {
+            throw new AppError_1.default(http_status_1.default.FORBIDDEN, 'Your vendor store is not active for product edits.');
+        }
+        vendorOverrides = {
+            sellerName: vendor.shopName,
+            vendorSlug: vendor.shopSlug,
+            verifiedSeller: vendor.verifiedBadge,
+            status: payload.status === 'draft' ? 'draft' : 'pending_approval',
+            rejectionReason: '',
+        };
     }
     const regularPrice = payload.regularPrice !== undefined
         ? Number(payload.regularPrice)
@@ -239,7 +313,7 @@ const updateProduct = (id, payload) => __awaiter(void 0, void 0, void 0, functio
             : existing.salePrice;
     const stock = payload.stock !== undefined ? Number(payload.stock) : existing.stock;
     const computed = computePricingFields(regularPrice, salePrice, stock);
-    const updateData = Object.assign(Object.assign({}, payload), computed);
+    const updateData = Object.assign(Object.assign(Object.assign({}, payload), vendorOverrides), computed);
     if (updateData.slug) {
         updateData.slug = toSlug(String(updateData.slug));
     }
@@ -248,12 +322,31 @@ const updateProduct = (id, payload) => __awaiter(void 0, void 0, void 0, functio
         runValidators: true,
     })
         .populate('category', 'name slug')
-        .populate('brand', 'name slug');
+        .populate('brand', 'name slug')
+        .populate('vendor', 'shopName shopSlug verifiedBadge');
 });
-const deleteProduct = (id) => __awaiter(void 0, void 0, void 0, function* () {
+const approveOrRejectProduct = (id, status, rejectionReason) => __awaiter(void 0, void 0, void 0, function* () {
     const existing = yield product_model_1.Product.findOne({ _id: id, isDeleted: false });
     if (!existing) {
         throw new AppError_1.default(http_status_1.default.NOT_FOUND, 'Product not found!');
+    }
+    return product_model_1.Product.findByIdAndUpdate(id, {
+        $set: {
+            status,
+            rejectionReason: status === 'rejected' ? rejectionReason || '' : '',
+        },
+    }, { new: true, runValidators: true })
+        .populate('category', 'name slug')
+        .populate('brand', 'name slug')
+        .populate('vendor', 'shopName shopSlug verifiedBadge');
+});
+const deleteProduct = (id, actor) => __awaiter(void 0, void 0, void 0, function* () {
+    const existing = yield product_model_1.Product.findOne({ _id: id, isDeleted: false });
+    if (!existing) {
+        throw new AppError_1.default(http_status_1.default.NOT_FOUND, 'Product not found!');
+    }
+    if ((actor === null || actor === void 0 ? void 0 : actor.role) === 'vendor' && String(existing.ownerUser) !== actor.userId) {
+        throw new AppError_1.default(http_status_1.default.FORBIDDEN, 'You can only delete products from your own store.');
     }
     return product_model_1.Product.findByIdAndUpdate(id, { isDeleted: true }, { new: true });
 });
@@ -350,9 +443,11 @@ const imageSearchProducts = (file, keyword) => __awaiter(void 0, void 0, void 0,
 });
 exports.ProductServices = {
     getAllProductsFromDB,
+    getVendorProductsFromDB,
     getProductBySlug,
     createProduct,
     updateProduct,
+    approveOrRejectProduct,
     deleteProduct,
     imageSearchProducts,
 };

@@ -8,6 +8,7 @@ import { Category } from '../Category/category.model';
 import { Coupon } from '../Coupon/coupon.model';
 import { Product } from '../Product/product.model';
 import { User } from '../user/user.model';
+import { VendorProfile } from '../Vendor/vendor.model';
 import { generateOtp, hashOtp, verifyOtpHash } from '../../utlis/otp';
 import { sendEmail } from '../../utlis/sendEmail';
 import {
@@ -167,7 +168,9 @@ const prepareOrderDraft = async (
     const product = await Product.findOne({
       _id: item.productId,
       isDeleted: false,
-    }).populate('category', 'name');
+    })
+      .populate('category', 'name')
+      .populate('vendor', 'shopName commissionRate user');
     if (!product) {
       throw new AppError(httpStatus.NOT_FOUND, 'Ordered product not found!');
     }
@@ -186,10 +189,36 @@ const prepareOrderDraft = async (
     }
 
     const price = product.effectivePrice;
-    subtotal += price * qty;
+    const lineTotal = Math.round(price * qty * 100) / 100;
+    subtotal += lineTotal;
     const catDoc = product.category as unknown as { name?: string };
+    const vendorDoc = product.vendor as unknown as {
+      _id?: unknown;
+      user?: unknown;
+      shopName?: string;
+      commissionRate?: number;
+    } | null;
+
+    const commissionRate = vendorDoc ? Number(vendorDoc.commissionRate ?? 10) : 0;
+    const commissionAmount = vendorDoc
+      ? Math.round(((lineTotal * commissionRate) / 100) * 100) / 100
+      : 0;
+    const vendorNetAmount = vendorDoc
+      ? Math.round((lineTotal - commissionAmount) * 100) / 100
+      : lineTotal;
+
     orderItems.push({
       product: product._id,
+      ...(vendorDoc?._id ? { vendor: vendorDoc._id as TOrderItem['vendor'] } : {}),
+      ...(vendorDoc?.user
+        ? { vendorUser: vendorDoc.user as TOrderItem['vendorUser'] }
+        : {}),
+      sellerName: vendorDoc?.shopName || product.sellerName || 'Electro Official Store',
+      itemStatus: 'Pending',
+      commissionRate,
+      commissionAmount,
+      vendorNetAmount,
+      creditedToWallet: false,
       title: product.title,
       image: product.frontImage,
       qty,
@@ -417,6 +446,38 @@ async function adjustStockForItems(
   }
 }
 
+async function creditVendorWalletsForOrder(orderId: string) {
+  const order = await Order.findById(orderId);
+  if (!order || order.paymentStatus !== 'Paid' || order.orderStatus === 'Cancelled') {
+    return;
+  }
+
+  for (let idx = 0; idx < order.items.length; idx += 1) {
+    const item = order.items[idx];
+    const isItemDone =
+      item.itemStatus === 'Completed' || order.orderStatus === 'Completed';
+    if (
+      !item.vendor ||
+      item.creditedToWallet ||
+      item.itemStatus === 'Cancelled' ||
+      !isItemDone
+    ) {
+      continue;
+    }
+
+    const net = Number(item.vendorNetAmount ?? item.price * item.qty);
+    const res = await Order.updateOne(
+      { _id: order._id, [`items.${idx}.creditedToWallet`]: { $ne: true } },
+      { $set: { [`items.${idx}.creditedToWallet`]: true } },
+    );
+    if (res.modifiedCount > 0 && net > 0) {
+      await VendorProfile.findByIdAndUpdate(item.vendor, {
+        $inc: { totalEarned: Math.round(net * 100) / 100 },
+      });
+    }
+  }
+}
+
 const finalizeOnlinePaidOrder = async (
   orderId: string,
   transactionId?: string,
@@ -432,6 +493,13 @@ const finalizeOnlinePaidOrder = async (
   const nextStatus: TOrderStatus =
     existing.orderStatus === 'Pending' ? 'Processing' : existing.orderStatus;
 
+  const updatedItems = existing.items.map((it) => ({
+    ...(typeof (it as unknown as { toObject?: () => unknown }).toObject === 'function'
+      ? ((it as unknown as { toObject: () => TOrderItem }).toObject())
+      : it),
+    itemStatus: it.itemStatus === 'Pending' ? nextStatus : it.itemStatus,
+  }));
+
   const updated = await Order.findOneAndUpdate(
     { _id: orderId, paymentStatus: { $ne: 'Paid' } },
     {
@@ -439,6 +507,7 @@ const finalizeOnlinePaidOrder = async (
         paymentStatus: 'Paid',
         orderStatus: nextStatus,
         stockDeducted: true,
+        items: updatedItems,
         ...(transactionId ? { transactionId } : {}),
         trackingSteps: buildTrackingSteps(
           nextStatus,
@@ -559,6 +628,9 @@ const updateOrderStatusAdmin = async (
         await adjustStockForItems(order.items, 'restore');
         order.stockDeducted = false;
       }
+      order.items.forEach((it) => {
+        it.itemStatus = 'Cancelled';
+      });
     } else if (
       prevStatus === 'Cancelled' &&
       payload.orderStatus !== 'Cancelled'
@@ -567,6 +639,15 @@ const updateOrderStatusAdmin = async (
         await adjustStockForItems(order.items, 'deduct');
         order.stockDeducted = true;
       }
+      order.items.forEach((it) => {
+        it.itemStatus = payload.orderStatus;
+      });
+    } else {
+      order.items.forEach((it) => {
+        if (it.itemStatus !== 'Cancelled') {
+          it.itemStatus = payload.orderStatus;
+        }
+      });
     }
     if (
       payload.orderStatus === 'Completed' &&
@@ -581,6 +662,134 @@ const updateOrderStatusAdmin = async (
     order.paymentStatus = payload.paymentStatus;
   }
   await order.save();
+  await creditVendorWalletsForOrder(String(order._id));
+  return order;
+};
+
+const getVendorOrders = async (
+  userId: string,
+  query: Record<string, unknown>,
+) => {
+  const vendor = await VendorProfile.findOne({ user: userId });
+  if (!vendor) {
+    throw new AppError(httpStatus.NOT_FOUND, 'Vendor store profile not found.');
+  }
+
+  const filter: Record<string, unknown> = { 'items.vendor': vendor._id };
+  if (typeof query.searchTerm === 'string' && query.searchTerm.trim()) {
+    const q = query.searchTerm.trim();
+    filter.$or = [
+      { orderNumber: { $regex: q, $options: 'i' } },
+      { customerName: { $regex: q, $options: 'i' } },
+      { customerPhone: { $regex: q, $options: 'i' } },
+    ];
+  }
+
+  const orders = await Order.find(filter).sort('-createdAt');
+  return orders
+    .map((o) => {
+      const vendorItems = o.items.filter(
+        (it) => String(it.vendor) === String(vendor._id),
+      );
+      const vendorSubtotal = vendorItems.reduce((s, it) => s + it.price * it.qty, 0);
+      const vendorCommission = vendorItems.reduce(
+        (s, it) => s + Number(it.commissionAmount || 0),
+        0,
+      );
+      const vendorNet = vendorItems.reduce(
+        (s, it) => s + Number(it.vendorNetAmount ?? it.price * it.qty),
+        0,
+      );
+      const vendorOrderStatus =
+        vendorItems[0]?.itemStatus || o.orderStatus;
+
+      return {
+        _id: o._id,
+        orderNumber: o.orderNumber,
+        customerName: o.customerName,
+        customerEmail: o.customerEmail,
+        customerPhone: o.customerPhone,
+        shippingAddress: o.shippingAddress,
+        shippingMethod: o.shippingMethod,
+        paymentMethod: o.paymentMethod,
+        paymentStatus: o.paymentStatus,
+        orderStatus: o.orderStatus,
+        vendorOrderStatus,
+        vendorSubtotal: Math.round(vendorSubtotal * 100) / 100,
+        vendorCommission: Math.round(vendorCommission * 100) / 100,
+        vendorNet: Math.round(vendorNet * 100) / 100,
+        items: vendorItems,
+        createdAt: o.createdAt,
+      };
+    })
+    .filter((o) =>
+      typeof query.status === 'string' && query.status !== 'All'
+        ? o.vendorOrderStatus === query.status
+        : true,
+    );
+};
+
+const updateVendorOrderStatus = async (
+  userId: string,
+  orderId: string,
+  nextStatus: 'Processing' | 'Shipped' | 'Completed',
+) => {
+  const vendor = await VendorProfile.findOne({ user: userId });
+  if (!vendor) {
+    throw new AppError(httpStatus.NOT_FOUND, 'Vendor store profile not found.');
+  }
+
+  const order = await Order.findOne({ _id: orderId, 'items.vendor': vendor._id });
+  if (!order) {
+    throw new AppError(httpStatus.NOT_FOUND, 'Order not found for your store.');
+  }
+  if (order.orderStatus === 'Cancelled') {
+    throw new AppError(
+      httpStatus.BAD_REQUEST,
+      'Cannot update a cancelled order.',
+    );
+  }
+
+  order.items.forEach((it) => {
+    if (String(it.vendor) === String(vendor._id) && it.itemStatus !== 'Cancelled') {
+      it.itemStatus = nextStatus;
+    }
+  });
+
+  const activeItems = order.items.filter((it) => it.itemStatus !== 'Cancelled');
+  const statusRank: Record<TOrderStatus, number> = {
+    Pending: 0,
+    Processing: 1,
+    Shipped: 2,
+    Completed: 3,
+    Cancelled: 4,
+  };
+  if (activeItems.length > 0) {
+    const minRank = Math.min(
+      ...activeItems.map((it) => statusRank[it.itemStatus || 'Pending'] ?? 0),
+    );
+    const derived = (
+      Object.keys(statusRank) as TOrderStatus[]
+    ).find((k) => statusRank[k] === minRank);
+    if (derived && derived !== order.orderStatus) {
+      order.orderStatus = derived;
+      order.trackingSteps = buildTrackingSteps(
+        derived,
+        order.createdAt || new Date(),
+      );
+    }
+  }
+
+  if (
+    order.orderStatus === 'Completed' &&
+    order.paymentMethod === 'Cash on delivery' &&
+    order.paymentStatus === 'Unpaid (COD)'
+  ) {
+    order.paymentStatus = 'Paid';
+  }
+
+  await order.save();
+  await creditVendorWalletsForOrder(String(order._id));
   return order;
 };
 
@@ -628,5 +837,7 @@ export const OrderServices = {
   trackOrder,
   getAllOrdersAdmin,
   updateOrderStatusAdmin,
+  getVendorOrders,
+  updateVendorOrderStatus,
   getAdminOverviewAnalytics,
 };

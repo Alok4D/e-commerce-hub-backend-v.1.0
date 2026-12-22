@@ -34,6 +34,21 @@ const registerUser = catchAsync(async (req, res) => {
   });
 });
 
+const registerVendor = catchAsync(async (req, res) => {
+  const result = await AuthServices.registerVendor(req.body);
+  setRefreshCookie(res, result.refreshToken);
+
+  sendResponse(res, {
+    statusCode: httpStatus.CREATED,
+    success: true,
+    message: 'Vendor store application submitted successfully!',
+    data: {
+      accessToken: result.accessToken,
+      user: result.user,
+    },
+  });
+});
+
 const loginUser = catchAsync(async (req, res) => {
   const result = await AuthServices.loginUser(req.body);
   setRefreshCookie(res, result.refreshToken);
@@ -151,6 +166,7 @@ const resetPassword = catchAsync(async (req, res) => {
 
 export const AuthControllers = {
   registerUser,
+  registerVendor,
   loginUser,
   googleLogin,
   logoutUser,

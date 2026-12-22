@@ -4,6 +4,7 @@ import config from '../../config';
 import AppError from '../../errors/AppError';
 import { Brand } from '../Brand/brand.model';
 import { Category } from '../Category/category.model';
+import { VendorProfile } from '../Vendor/vendor.model';
 import { TProduct } from './product.interface';
 import { Product } from './product.model';
 
@@ -39,10 +40,19 @@ function computePricingFields(
 const getAllProductsFromDB = async (query: Record<string, unknown>) => {
   const filter: FilterQuery<TProduct> = { isDeleted: false };
 
-  if (query.status === 'published' || query.status === 'draft') {
+  if (
+    query.status === 'published' ||
+    query.status === 'draft' ||
+    query.status === 'pending_approval' ||
+    query.status === 'rejected'
+  ) {
     filter.status = query.status;
   } else if (query.includeDrafts !== 'true') {
     filter.status = 'published';
+  }
+
+  if (typeof query.vendorSlug === 'string' && query.vendorSlug.trim()) {
+    filter.vendorSlug = query.vendorSlug.trim().toLowerCase();
   }
 
   if (typeof query.searchTerm === 'string' && query.searchTerm.trim()) {
@@ -151,6 +161,7 @@ const getAllProductsFromDB = async (query: Record<string, unknown>) => {
     Product.find(filter)
       .populate('category', 'name slug image')
       .populate('brand', 'name slug logo')
+      .populate('vendor', 'shopName shopSlug verifiedBadge')
       .sort(sortExpr)
       .skip(skip)
       .limit(limit),
@@ -168,6 +179,45 @@ const getAllProductsFromDB = async (query: Record<string, unknown>) => {
   };
 };
 
+const getVendorProductsFromDB = async (
+  userId: string,
+  query: Record<string, unknown>,
+) => {
+  const vendor = await VendorProfile.findOne({ user: userId });
+  if (!vendor) {
+    throw new AppError(httpStatus.NOT_FOUND, 'Vendor store profile not found.');
+  }
+
+  const filter: FilterQuery<TProduct> = {
+    isDeleted: false,
+    vendor: vendor._id,
+  };
+
+  if (
+    query.status === 'published' ||
+    query.status === 'pending_approval' ||
+    query.status === 'rejected' ||
+    query.status === 'draft'
+  ) {
+    filter.status = query.status;
+  }
+
+  if (typeof query.searchTerm === 'string' && query.searchTerm.trim()) {
+    const term = query.searchTerm.trim();
+    filter.$or = [
+      { title: { $regex: term, $options: 'i' } },
+      { sku: { $regex: term, $options: 'i' } },
+    ];
+  }
+
+  const data = await Product.find(filter)
+    .populate('category', 'name slug image')
+    .populate('brand', 'name slug logo')
+    .sort('-createdAt');
+
+  return { vendor, data };
+};
+
 const getProductBySlug = async (slugOrId: string) => {
   const queryFilter: FilterQuery<TProduct> = Types.ObjectId.isValid(slugOrId)
     ? { _id: slugOrId, isDeleted: false }
@@ -175,7 +225,8 @@ const getProductBySlug = async (slugOrId: string) => {
 
   const product = await Product.findOne(queryFilter)
     .populate('category', 'name slug image subcategories')
-    .populate('brand', 'name slug logo');
+    .populate('brand', 'name slug logo')
+    .populate('vendor', 'shopName shopSlug shopLogo verifiedBadge');
 
   if (!product) {
     throw new AppError(httpStatus.NOT_FOUND, 'Product not found!');
@@ -201,7 +252,10 @@ const getProductBySlug = async (slugOrId: string) => {
   };
 };
 
-const createProduct = async (payload: Record<string, unknown>) => {
+const createProduct = async (
+  payload: Record<string, unknown>,
+  actor?: { userId: string; role: string },
+) => {
   const title = String(payload.title || '').trim();
   const slug = payload.slug
     ? toSlug(String(payload.slug))
@@ -213,6 +267,29 @@ const createProduct = async (payload: Record<string, unknown>) => {
       httpStatus.CONFLICT,
       'A product with this SKU already exists!',
     );
+  }
+
+  let vendorOverrides: Record<string, unknown> = {};
+  if (actor?.role === 'vendor') {
+    const vendor = await VendorProfile.findOne({ user: actor.userId });
+    if (!vendor) {
+      throw new AppError(httpStatus.NOT_FOUND, 'Vendor store not found.');
+    }
+    if (vendor.status !== 'approved') {
+      throw new AppError(
+        httpStatus.FORBIDDEN,
+        'Your store must be approved by Admin before adding products.',
+      );
+    }
+    vendorOverrides = {
+      vendor: vendor._id,
+      ownerUser: vendor.user,
+      sellerName: vendor.shopName,
+      vendorSlug: vendor.shopSlug,
+      verifiedSeller: vendor.verifiedBadge,
+      status: payload.status === 'draft' ? 'draft' : 'pending_approval',
+      rejectionReason: '',
+    };
   }
 
   const regularPrice = Number(payload.regularPrice);
@@ -229,6 +306,7 @@ const createProduct = async (payload: Record<string, unknown>) => {
 
   const created = await Product.create({
     ...payload,
+    ...vendorOverrides,
     slug,
     backImage,
     images,
@@ -238,13 +316,42 @@ const createProduct = async (payload: Record<string, unknown>) => {
   return created.populate([
     { path: 'category', select: 'name slug' },
     { path: 'brand', select: 'name slug' },
+    { path: 'vendor', select: 'shopName shopSlug verifiedBadge' },
   ]);
 };
 
-const updateProduct = async (id: string, payload: Record<string, unknown>) => {
+const updateProduct = async (
+  id: string,
+  payload: Record<string, unknown>,
+  actor?: { userId: string; role: string },
+) => {
   const existing = await Product.findOne({ _id: id, isDeleted: false });
   if (!existing) {
     throw new AppError(httpStatus.NOT_FOUND, 'Product not found!');
+  }
+
+  let vendorOverrides: Record<string, unknown> = {};
+  if (actor?.role === 'vendor') {
+    if (String(existing.ownerUser) !== actor.userId) {
+      throw new AppError(
+        httpStatus.FORBIDDEN,
+        'You can only edit products from your own store.',
+      );
+    }
+    const vendor = await VendorProfile.findOne({ user: actor.userId });
+    if (!vendor || vendor.status !== 'approved') {
+      throw new AppError(
+        httpStatus.FORBIDDEN,
+        'Your vendor store is not active for product edits.',
+      );
+    }
+    vendorOverrides = {
+      sellerName: vendor.shopName,
+      vendorSlug: vendor.shopSlug,
+      verifiedSeller: vendor.verifiedBadge,
+      status: payload.status === 'draft' ? 'draft' : 'pending_approval',
+      rejectionReason: '',
+    };
   }
 
   const regularPrice =
@@ -263,6 +370,7 @@ const updateProduct = async (id: string, payload: Record<string, unknown>) => {
   const computed = computePricingFields(regularPrice, salePrice, stock);
   const updateData: Record<string, unknown> = {
     ...payload,
+    ...vendorOverrides,
     ...computed,
   };
 
@@ -275,13 +383,47 @@ const updateProduct = async (id: string, payload: Record<string, unknown>) => {
     runValidators: true,
   })
     .populate('category', 'name slug')
-    .populate('brand', 'name slug');
+    .populate('brand', 'name slug')
+    .populate('vendor', 'shopName shopSlug verifiedBadge');
 };
 
-const deleteProduct = async (id: string) => {
+const approveOrRejectProduct = async (
+  id: string,
+  status: 'published' | 'rejected',
+  rejectionReason?: string,
+) => {
   const existing = await Product.findOne({ _id: id, isDeleted: false });
   if (!existing) {
     throw new AppError(httpStatus.NOT_FOUND, 'Product not found!');
+  }
+  return Product.findByIdAndUpdate(
+    id,
+    {
+      $set: {
+        status,
+        rejectionReason: status === 'rejected' ? rejectionReason || '' : '',
+      },
+    },
+    { new: true, runValidators: true },
+  )
+    .populate('category', 'name slug')
+    .populate('brand', 'name slug')
+    .populate('vendor', 'shopName shopSlug verifiedBadge');
+};
+
+const deleteProduct = async (
+  id: string,
+  actor?: { userId: string; role: string },
+) => {
+  const existing = await Product.findOne({ _id: id, isDeleted: false });
+  if (!existing) {
+    throw new AppError(httpStatus.NOT_FOUND, 'Product not found!');
+  }
+  if (actor?.role === 'vendor' && String(existing.ownerUser) !== actor.userId) {
+    throw new AppError(
+      httpStatus.FORBIDDEN,
+      'You can only delete products from your own store.',
+    );
   }
   return Product.findByIdAndUpdate(id, { isDeleted: true }, { new: true });
 };
@@ -385,9 +527,11 @@ const imageSearchProducts = async (
 
 export const ProductServices = {
   getAllProductsFromDB,
+  getVendorProductsFromDB,
   getProductBySlug,
   createProduct,
   updateProduct,
+  approveOrRejectProduct,
   deleteProduct,
   imageSearchProducts,
 };

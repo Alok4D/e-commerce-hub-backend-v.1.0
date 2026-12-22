@@ -14,6 +14,8 @@ import { sendOtpEmail } from '../../utlis/sendEmail';
 import { USER_ROLE } from '../user/user.constant';
 import { TUser } from '../user/user.interface';
 import { User } from '../user/user.model';
+import { VendorProfile } from '../Vendor/vendor.model';
+import { generateUniqueShopSlug } from '../Vendor/vendor.service';
 import {
   TChangePassword,
   TForgotPassword,
@@ -21,6 +23,7 @@ import {
   TJwtPayload,
   TLoginUser,
   TRegisterUser,
+  TRegisterVendor,
   TResetPassword,
   TVerifyOtp,
 } from './auth.interface';
@@ -75,6 +78,66 @@ const registerUser = async (payload: TRegisterUser) => {
     throw new AppError(
       httpStatus.INTERNAL_SERVER_ERROR,
       'Failed to create user account!',
+    );
+  }
+
+  const { accessToken, refreshToken } = buildAuthTokens(user);
+
+  return {
+    accessToken,
+    refreshToken,
+    user,
+  };
+};
+
+const registerVendor = async (payload: TRegisterVendor) => {
+  const normalizedEmail = payload.email.toLowerCase().trim();
+  const displayName = (payload.name || payload.fullName || '').trim();
+  const shopName = payload.shopName.trim();
+
+  const existingUser = await User.findOne({ email: normalizedEmail });
+  if (existingUser) {
+    throw new AppError(
+      httpStatus.CONFLICT,
+      'An account with this email already exists!',
+    );
+  }
+
+  const shopSlug = await generateUniqueShopSlug(shopName);
+
+  const createdUser = await User.create({
+    name: displayName,
+    email: normalizedEmail,
+    password: payload.password,
+    phone: payload.businessPhone || '',
+    role: USER_ROLE.vendor,
+    authProvider: 'local',
+    status: 'active',
+    isEmailVerified: false,
+  });
+
+  try {
+    await VendorProfile.create({
+      user: createdUser._id,
+      shopName,
+      shopSlug,
+      businessPhone: payload.businessPhone || '',
+      businessAddress: payload.businessAddress || '',
+      description: payload.description || '',
+      status: 'pending',
+      verifiedBadge: false,
+      commissionRate: 10,
+    });
+  } catch (err) {
+    await User.findByIdAndDelete(createdUser._id).catch(() => null);
+    throw err;
+  }
+
+  const user = await User.findById(createdUser._id);
+  if (!user) {
+    throw new AppError(
+      httpStatus.INTERNAL_SERVER_ERROR,
+      'Failed to create vendor account!',
     );
   }
 
@@ -461,6 +524,7 @@ const resetPassword = async (payload: TResetPassword) => {
 
 export const AuthServices = {
   registerUser,
+  registerVendor,
   loginUser,
   googleLogin,
   changePassword,

@@ -33,7 +33,7 @@ const changeStatusValidationSchema = z.object({
 
 const changeRoleValidationSchema = z.object({
   body: z.object({
-    role: z.enum(['user', 'admin']),
+    role: z.enum(['user', 'vendor', 'admin']),
   }),
 });
 

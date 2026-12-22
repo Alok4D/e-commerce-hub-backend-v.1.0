@@ -27,6 +27,7 @@ const getHomeStorefrontData = async () => {
       Product.find({ isDeleted: false, status: 'published' })
         .populate('category', 'name slug')
         .populate('brand', 'name slug logo')
+        .populate('vendor', 'shopName shopSlug verifiedBadge')
         .sort('-popularity'),
     ]);
 

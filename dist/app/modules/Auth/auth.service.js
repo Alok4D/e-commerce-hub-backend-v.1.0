@@ -22,6 +22,8 @@ const otp_1 = require("../../utlis/otp");
 const sendEmail_1 = require("../../utlis/sendEmail");
 const user_constant_1 = require("../user/user.constant");
 const user_model_1 = require("../user/user.model");
+const vendor_model_1 = require("../Vendor/vendor.model");
+const vendor_service_1 = require("../Vendor/vendor.service");
 const auth_utlis_1 = require("./auth.utlis");
 const buildAuthTokens = (user) => {
     const jwtPayload = {
@@ -52,6 +54,53 @@ const registerUser = (payload) => __awaiter(void 0, void 0, void 0, function* ()
     const user = yield user_model_1.User.findById(createdUser._id);
     if (!user) {
         throw new AppError_1.default(http_status_1.default.INTERNAL_SERVER_ERROR, 'Failed to create user account!');
+    }
+    const { accessToken, refreshToken } = buildAuthTokens(user);
+    return {
+        accessToken,
+        refreshToken,
+        user,
+    };
+});
+const registerVendor = (payload) => __awaiter(void 0, void 0, void 0, function* () {
+    const normalizedEmail = payload.email.toLowerCase().trim();
+    const displayName = (payload.name || payload.fullName || '').trim();
+    const shopName = payload.shopName.trim();
+    const existingUser = yield user_model_1.User.findOne({ email: normalizedEmail });
+    if (existingUser) {
+        throw new AppError_1.default(http_status_1.default.CONFLICT, 'An account with this email already exists!');
+    }
+    const shopSlug = yield (0, vendor_service_1.generateUniqueShopSlug)(shopName);
+    const createdUser = yield user_model_1.User.create({
+        name: displayName,
+        email: normalizedEmail,
+        password: payload.password,
+        phone: payload.businessPhone || '',
+        role: user_constant_1.USER_ROLE.vendor,
+        authProvider: 'local',
+        status: 'active',
+        isEmailVerified: false,
+    });
+    try {
+        yield vendor_model_1.VendorProfile.create({
+            user: createdUser._id,
+            shopName,
+            shopSlug,
+            businessPhone: payload.businessPhone || '',
+            businessAddress: payload.businessAddress || '',
+            description: payload.description || '',
+            status: 'pending',
+            verifiedBadge: false,
+            commissionRate: 10,
+        });
+    }
+    catch (err) {
+        yield user_model_1.User.findByIdAndDelete(createdUser._id).catch(() => null);
+        throw err;
+    }
+    const user = yield user_model_1.User.findById(createdUser._id);
+    if (!user) {
+        throw new AppError_1.default(http_status_1.default.INTERNAL_SERVER_ERROR, 'Failed to create vendor account!');
     }
     const { accessToken, refreshToken } = buildAuthTokens(user);
     return {
@@ -287,6 +336,7 @@ const resetPassword = (payload) => __awaiter(void 0, void 0, void 0, function* (
 });
 exports.AuthServices = {
     registerUser,
+    registerVendor,
     loginUser,
     googleLogin,
     changePassword,

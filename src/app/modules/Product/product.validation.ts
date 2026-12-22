@@ -37,7 +37,10 @@ const createProductValidationSchema = z.object({
     storageOptions: z.array(z.string().trim()).optional(),
     homeSections: z.array(homeSectionEnum).optional(),
     dealEndsAt: z.string().optional(),
-    status: z.enum(['published', 'draft']).optional(),
+    status: z
+      .enum(['published', 'pending_approval', 'rejected', 'draft'])
+      .optional(),
+    rejectionReason: z.string().trim().max(400).optional(),
     isHot: z.boolean().optional(),
   }),
 });
@@ -70,9 +73,17 @@ const publishFbPostValidationSchema = z.object({
   }),
 });
 
+const approvalValidationSchema = z.object({
+  body: z.object({
+    status: z.enum(['published', 'rejected']),
+    rejectionReason: z.string().trim().max(400).optional(),
+  }),
+});
+
 export const ProductValidation = {
   createProductValidationSchema,
   updateProductValidationSchema,
   generateFbCaptionValidationSchema,
   publishFbPostValidationSchema,
+  approvalValidationSchema,
 };

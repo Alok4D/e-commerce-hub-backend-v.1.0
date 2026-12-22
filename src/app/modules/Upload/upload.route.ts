@@ -29,14 +29,14 @@ const upload = multer({
 
 router.post(
   '/image',
-  auth(USER_ROLE.user, USER_ROLE.admin),
+  auth(USER_ROLE.user, USER_ROLE.vendor, USER_ROLE.admin),
   upload.single('image'),
   UploadControllers.uploadSingleImage,
 );
 
 router.post(
   '/images',
-  auth(USER_ROLE.admin),
+  auth(USER_ROLE.vendor, USER_ROLE.admin),
   upload.array('images', 8),
   UploadControllers.uploadMultipleImages,
 );

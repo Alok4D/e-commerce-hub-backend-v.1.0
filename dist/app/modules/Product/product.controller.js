@@ -28,6 +28,15 @@ const getAllProducts = (0, catchAsync_1.default)((req, res) => __awaiter(void 0,
         data: result.data,
     });
 }));
+const getVendorProducts = (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    const result = yield product_service_1.ProductServices.getVendorProductsFromDB(req.user.userId, req.query);
+    (0, sendResponse_1.default)(res, {
+        statusCode: http_status_1.default.OK,
+        success: true,
+        message: 'Vendor products retrieved successfully!',
+        data: result,
+    });
+}));
 const getProductBySlug = (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
     const result = yield product_service_1.ProductServices.getProductBySlug(req.params.slug);
     (0, sendResponse_1.default)(res, {
@@ -38,16 +47,24 @@ const getProductBySlug = (0, catchAsync_1.default)((req, res) => __awaiter(void 
     });
 }));
 const createProduct = (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    const result = yield product_service_1.ProductServices.createProduct(req.body);
+    const result = yield product_service_1.ProductServices.createProduct(req.body, {
+        userId: req.user.userId,
+        role: req.user.role,
+    });
     (0, sendResponse_1.default)(res, {
         statusCode: http_status_1.default.CREATED,
         success: true,
-        message: 'Product created successfully!',
+        message: req.user.role === 'vendor'
+            ? 'Product submitted for Admin approval!'
+            : 'Product created successfully!',
         data: result,
     });
 }));
 const updateProduct = (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    const result = yield product_service_1.ProductServices.updateProduct(req.params.id, req.body);
+    const result = yield product_service_1.ProductServices.updateProduct(req.params.id, req.body, {
+        userId: req.user.userId,
+        role: req.user.role,
+    });
     (0, sendResponse_1.default)(res, {
         statusCode: http_status_1.default.OK,
         success: true,
@@ -55,8 +72,22 @@ const updateProduct = (0, catchAsync_1.default)((req, res) => __awaiter(void 0, 
         data: result,
     });
 }));
+const approveOrRejectProduct = (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    const result = yield product_service_1.ProductServices.approveOrRejectProduct(req.params.id, req.body.status, req.body.rejectionReason);
+    (0, sendResponse_1.default)(res, {
+        statusCode: http_status_1.default.OK,
+        success: true,
+        message: req.body.status === 'published'
+            ? 'Product approved and published!'
+            : 'Product marked as rejected.',
+        data: result,
+    });
+}));
 const deleteProduct = (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    yield product_service_1.ProductServices.deleteProduct(req.params.id);
+    yield product_service_1.ProductServices.deleteProduct(req.params.id, {
+        userId: req.user.userId,
+        role: req.user.role,
+    });
     (0, sendResponse_1.default)(res, {
         statusCode: http_status_1.default.OK,
         success: true,
@@ -108,9 +139,11 @@ const publishToFacebook = (0, catchAsync_1.default)((req, res) => __awaiter(void
 }));
 exports.ProductControllers = {
     getAllProducts,
+    getVendorProducts,
     getProductBySlug,
     createProduct,
     updateProduct,
+    approveOrRejectProduct,
     deleteProduct,
     imageSearch,
     getFacebookStatus,

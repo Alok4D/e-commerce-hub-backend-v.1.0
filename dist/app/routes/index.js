@@ -16,11 +16,13 @@ const review_route_1 = require("../modules/Review/review.route");
 const storefront_route_1 = require("../modules/Storefront/storefront.route");
 const upload_route_1 = require("../modules/Upload/upload.route");
 const user_route_1 = require("../modules/user/user.route");
+const vendor_route_1 = require("../modules/Vendor/vendor.route");
 const wishlist_route_1 = require("../modules/Wishlist/wishlist.route");
 const router = (0, express_1.Router)();
 const moduleRoutes = [
     { path: '/auth', route: auth_route_1.AuthRoutes },
     { path: '/users', route: user_route_1.UserRoutes },
+    { path: '/vendors', route: vendor_route_1.VendorRoutes },
     { path: '/addresses', route: address_route_1.AddressRoutes },
     { path: '/upload', route: upload_route_1.UploadRoutes },
     { path: '/categories', route: category_route_1.CategoryRoutes },

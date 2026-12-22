@@ -136,6 +136,41 @@ router.post('/', (0, auth_1.default)(user_constant_1.USER_ROLE.user, user_consta
         data: review,
     });
 })));
+router.get('/vendor/my', (0, auth_1.default)(user_constant_1.USER_ROLE.vendor), (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    const vendorProducts = yield product_model_1.Product.find({
+        ownerUser: req.user.userId,
+        isDeleted: false,
+    }).select('_id');
+    const productIds = vendorProducts.map((p) => p._id);
+    const reviews = yield review_model_1.Review.find({ product: { $in: productIds } })
+        .populate('product', 'title slug frontImage')
+        .sort('-createdAt');
+    (0, sendResponse_1.default)(res, {
+        statusCode: http_status_1.default.OK,
+        success: true,
+        message: 'Vendor product reviews retrieved!',
+        data: reviews,
+    });
+})));
+router.patch('/:id/reply', (0, auth_1.default)(user_constant_1.USER_ROLE.vendor), (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    var _a;
+    const existing = yield review_model_1.Review.findById(req.params.id).populate('product', 'ownerUser');
+    if (!existing) {
+        throw new AppError_1.default(http_status_1.default.NOT_FOUND, 'Review not found!');
+    }
+    const prod = existing.product;
+    if (!prod || String(prod.ownerUser) !== req.user.userId) {
+        throw new AppError_1.default(http_status_1.default.FORBIDDEN, 'You can only reply to reviews on your own products.');
+    }
+    existing.adminReply = String(((_a = req.body) === null || _a === void 0 ? void 0 : _a.replyText) || '').trim();
+    yield existing.save();
+    (0, sendResponse_1.default)(res, {
+        statusCode: http_status_1.default.OK,
+        success: true,
+        message: 'Reply saved successfully!',
+        data: existing,
+    });
+})));
 router.get('/', (0, auth_1.default)(user_constant_1.USER_ROLE.admin), (0, catchAsync_1.default)((_req, res) => __awaiter(void 0, void 0, void 0, function* () {
     const reviews = yield review_model_1.Review.find()
         .populate('product', 'title slug frontImage')

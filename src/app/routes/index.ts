@@ -14,6 +14,7 @@ import { ReviewRoutes } from '../modules/Review/review.route';
 import { StorefrontRoutes } from '../modules/Storefront/storefront.route';
 import { UploadRoutes } from '../modules/Upload/upload.route';
 import { UserRoutes } from '../modules/user/user.route';
+import { VendorRoutes } from '../modules/Vendor/vendor.route';
 import { WishlistRoutes } from '../modules/Wishlist/wishlist.route';
 
 const router = Router();
@@ -21,6 +22,7 @@ const router = Router();
 const moduleRoutes = [
   { path: '/auth', route: AuthRoutes },
   { path: '/users', route: UserRoutes },
+  { path: '/vendors', route: VendorRoutes },
   { path: '/addresses', route: AddressRoutes },
   { path: '/upload', route: UploadRoutes },
   { path: '/categories', route: CategoryRoutes },

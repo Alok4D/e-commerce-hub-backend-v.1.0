@@ -33,7 +33,7 @@ const changeStatusValidationSchema = zod_1.z.object({
 });
 const changeRoleValidationSchema = zod_1.z.object({
     body: zod_1.z.object({
-        role: zod_1.z.enum(['user', 'admin']),
+        role: zod_1.z.enum(['user', 'vendor', 'admin']),
     }),
 });
 exports.UserValidation = {

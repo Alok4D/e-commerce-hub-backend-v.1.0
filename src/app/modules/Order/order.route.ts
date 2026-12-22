@@ -32,6 +32,12 @@ const trackOrderSchema = z.object({
   }),
 });
 
+const vendorOrderStatusSchema = z.object({
+  body: z.object({
+    orderStatus: z.enum(['Processing', 'Shipped', 'Completed']),
+  }),
+});
+
 router.post(
   '/send-otp',
   validateRequest(sendOtpSchema),
@@ -99,7 +105,7 @@ router.post(
 
 router.get(
   '/my',
-  auth(USER_ROLE.user, USER_ROLE.admin),
+  auth(USER_ROLE.user, USER_ROLE.vendor, USER_ROLE.admin),
   catchAsync(async (req, res) => {
     const result = await OrderServices.getMyOrders(
       req.user.userId,
@@ -127,6 +133,42 @@ router.patch(
       statusCode: httpStatus.OK,
       success: true,
       message: 'Order cancelled successfully!',
+      data: result,
+    });
+  }),
+);
+
+router.get(
+  '/vendor/my',
+  auth(USER_ROLE.vendor),
+  catchAsync(async (req, res) => {
+    const result = await OrderServices.getVendorOrders(
+      req.user.userId,
+      req.query,
+    );
+    sendResponse(res, {
+      statusCode: httpStatus.OK,
+      success: true,
+      message: 'Vendor orders retrieved successfully!',
+      data: result,
+    });
+  }),
+);
+
+router.patch(
+  '/vendor/:id/status',
+  auth(USER_ROLE.vendor),
+  validateRequest(vendorOrderStatusSchema),
+  catchAsync(async (req, res) => {
+    const result = await OrderServices.updateVendorOrderStatus(
+      req.user.userId,
+      req.params.id,
+      req.body.orderStatus,
+    );
+    sendResponse(res, {
+      statusCode: httpStatus.OK,
+      success: true,
+      message: 'Vendor order fulfillment status updated!',
       data: result,
     });
   }),

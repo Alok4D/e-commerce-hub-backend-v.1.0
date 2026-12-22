@@ -79,7 +79,7 @@ const userSchema = new mongoose_1.Schema({
     },
     role: {
         type: String,
-        enum: ['user', 'admin'],
+        enum: ['user', 'vendor', 'admin'],
         default: 'user',
     },
     authProvider: {

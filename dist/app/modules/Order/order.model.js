@@ -4,6 +4,18 @@ exports.CheckoutOtp = exports.Order = void 0;
 const mongoose_1 = require("mongoose");
 const orderItemSchema = new mongoose_1.Schema({
     product: { type: mongoose_1.Schema.Types.ObjectId, ref: 'Product', required: true },
+    vendor: { type: mongoose_1.Schema.Types.ObjectId, ref: 'VendorProfile', index: true },
+    vendorUser: { type: mongoose_1.Schema.Types.ObjectId, ref: 'User' },
+    sellerName: { type: String, default: 'Electro Official Store' },
+    itemStatus: {
+        type: String,
+        enum: ['Pending', 'Processing', 'Shipped', 'Completed', 'Cancelled'],
+        default: 'Pending',
+    },
+    commissionRate: { type: Number, default: 0 },
+    commissionAmount: { type: Number, default: 0 },
+    vendorNetAmount: { type: Number, default: 0 },
+    creditedToWallet: { type: Boolean, default: false },
     title: { type: String, required: true },
     image: { type: String, required: true },
     qty: { type: Number, required: true, min: 1 },

@@ -38,6 +38,23 @@ const productSchema = new Schema<TProduct>(
       required: [true, 'Brand is required'],
       index: true,
     },
+    vendor: {
+      type: Schema.Types.ObjectId,
+      ref: 'VendorProfile',
+      index: true,
+    },
+    ownerUser: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      index: true,
+    },
+    vendorSlug: {
+      type: String,
+      default: '',
+      lowercase: true,
+      trim: true,
+      index: true,
+    },
     sellerName: {
       type: String,
       default: 'Electro Official Store',
@@ -157,8 +174,13 @@ const productSchema = new Schema<TProduct>(
     },
     status: {
       type: String,
-      enum: ['published', 'draft'],
+      enum: ['published', 'pending_approval', 'rejected', 'draft'],
       default: 'published',
+      index: true,
+    },
+    rejectionReason: {
+      type: String,
+      default: '',
     },
     isHot: {
       type: Boolean,

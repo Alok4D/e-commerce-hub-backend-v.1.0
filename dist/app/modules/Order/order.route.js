@@ -42,6 +42,11 @@ const trackOrderSchema = zod_1.z.object({
         email: zod_1.z.string().email(),
     }),
 });
+const vendorOrderStatusSchema = zod_1.z.object({
+    body: zod_1.z.object({
+        orderStatus: zod_1.z.enum(['Processing', 'Shipped', 'Completed']),
+    }),
+});
 router.post('/send-otp', (0, validateRequest_1.default)(sendOtpSchema), (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
     const result = yield order_service_1.OrderServices.sendCheckoutOtp(req.body.email, req.body.customerName);
     (0, sendResponse_1.default)(res, {
@@ -79,7 +84,7 @@ router.post('/', (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 
         data: result,
     });
 })));
-router.get('/my', (0, auth_1.default)(user_constant_1.USER_ROLE.user, user_constant_1.USER_ROLE.admin), (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
+router.get('/my', (0, auth_1.default)(user_constant_1.USER_ROLE.user, user_constant_1.USER_ROLE.vendor, user_constant_1.USER_ROLE.admin), (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
     const result = yield order_service_1.OrderServices.getMyOrders(req.user.userId, req.user.email);
     (0, sendResponse_1.default)(res, {
         statusCode: http_status_1.default.OK,
@@ -94,6 +99,24 @@ router.patch('/:id/cancel', (0, auth_1.default)(user_constant_1.USER_ROLE.user, 
         statusCode: http_status_1.default.OK,
         success: true,
         message: 'Order cancelled successfully!',
+        data: result,
+    });
+})));
+router.get('/vendor/my', (0, auth_1.default)(user_constant_1.USER_ROLE.vendor), (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    const result = yield order_service_1.OrderServices.getVendorOrders(req.user.userId, req.query);
+    (0, sendResponse_1.default)(res, {
+        statusCode: http_status_1.default.OK,
+        success: true,
+        message: 'Vendor orders retrieved successfully!',
+        data: result,
+    });
+})));
+router.patch('/vendor/:id/status', (0, auth_1.default)(user_constant_1.USER_ROLE.vendor), (0, validateRequest_1.default)(vendorOrderStatusSchema), (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    const result = yield order_service_1.OrderServices.updateVendorOrderStatus(req.user.userId, req.params.id, req.body.orderStatus);
+    (0, sendResponse_1.default)(res, {
+        statusCode: http_status_1.default.OK,
+        success: true,
+        message: 'Vendor order fulfillment status updated!',
         data: result,
     });
 })));

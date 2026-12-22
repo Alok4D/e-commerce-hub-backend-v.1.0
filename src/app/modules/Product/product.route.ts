@@ -15,6 +15,11 @@ const upload = multer({
 
 router.get('/', ProductControllers.getAllProducts);
 router.get(
+  '/vendor/my',
+  auth(USER_ROLE.vendor),
+  ProductControllers.getVendorProducts,
+);
+router.get(
   '/facebook/status',
   auth(USER_ROLE.admin),
   ProductControllers.getFacebookStatus,
@@ -36,25 +41,31 @@ router.post(
   validateRequest(ProductValidation.publishFbPostValidationSchema),
   ProductControllers.publishToFacebook,
 );
+router.patch(
+  '/:id/approval',
+  auth(USER_ROLE.admin),
+  validateRequest(ProductValidation.approvalValidationSchema),
+  ProductControllers.approveOrRejectProduct,
+);
 router.get('/:slug', ProductControllers.getProductBySlug);
 
 router.post(
   '/',
-  auth(USER_ROLE.admin),
+  auth(USER_ROLE.vendor, USER_ROLE.admin),
   validateRequest(ProductValidation.createProductValidationSchema),
   ProductControllers.createProduct,
 );
 
 router.patch(
   '/:id',
-  auth(USER_ROLE.admin),
+  auth(USER_ROLE.vendor, USER_ROLE.admin),
   validateRequest(ProductValidation.updateProductValidationSchema),
   ProductControllers.updateProduct,
 );
 
 router.delete(
   '/:id',
-  auth(USER_ROLE.admin),
+  auth(USER_ROLE.vendor, USER_ROLE.admin),
   ProductControllers.deleteProduct,
 );
 

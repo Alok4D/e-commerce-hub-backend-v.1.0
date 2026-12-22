@@ -25,6 +25,6 @@ const upload = (0, multer_1.default)({
         cb(null, true);
     },
 });
-router.post('/image', (0, auth_1.default)(user_constant_1.USER_ROLE.user, user_constant_1.USER_ROLE.admin), upload.single('image'), upload_controller_1.UploadControllers.uploadSingleImage);
-router.post('/images', (0, auth_1.default)(user_constant_1.USER_ROLE.admin), upload.array('images', 8), upload_controller_1.UploadControllers.uploadMultipleImages);
+router.post('/image', (0, auth_1.default)(user_constant_1.USER_ROLE.user, user_constant_1.USER_ROLE.vendor, user_constant_1.USER_ROLE.admin), upload.single('image'), upload_controller_1.UploadControllers.uploadSingleImage);
+router.post('/images', (0, auth_1.default)(user_constant_1.USER_ROLE.vendor, user_constant_1.USER_ROLE.admin), upload.array('images', 8), upload_controller_1.UploadControllers.uploadMultipleImages);
 exports.UploadRoutes = router;

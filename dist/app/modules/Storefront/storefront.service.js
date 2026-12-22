@@ -39,6 +39,7 @@ const getHomeStorefrontData = () => __awaiter(void 0, void 0, void 0, function* 
         product_model_1.Product.find({ isDeleted: false, status: 'published' })
             .populate('category', 'name slug')
             .populate('brand', 'name slug logo')
+            .populate('vendor', 'shopName shopSlug verifiedBadge')
             .sort('-popularity'),
     ]);
     const bySection = (key) => publishedProducts.filter((p) => p.homeSections.includes(key));

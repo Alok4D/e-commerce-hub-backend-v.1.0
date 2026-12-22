@@ -42,6 +42,19 @@ const registerUser = (0, catchAsync_1.default)((req, res) => __awaiter(void 0, v
         },
     });
 }));
+const registerVendor = (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    const result = yield auth_service_1.AuthServices.registerVendor(req.body);
+    setRefreshCookie(res, result.refreshToken);
+    (0, sendResponse_1.default)(res, {
+        statusCode: http_status_1.default.CREATED,
+        success: true,
+        message: 'Vendor store application submitted successfully!',
+        data: {
+            accessToken: result.accessToken,
+            user: result.user,
+        },
+    });
+}));
 const loginUser = (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
     const result = yield auth_service_1.AuthServices.loginUser(req.body);
     setRefreshCookie(res, result.refreshToken);
@@ -140,6 +153,7 @@ const resetPassword = (0, catchAsync_1.default)((req, res) => __awaiter(void 0, 
 }));
 exports.AuthControllers = {
     registerUser,
+    registerVendor,
     loginUser,
     googleLogin,
     logoutUser,

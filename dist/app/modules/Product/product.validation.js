@@ -38,7 +38,10 @@ const createProductValidationSchema = zod_1.z.object({
         storageOptions: zod_1.z.array(zod_1.z.string().trim()).optional(),
         homeSections: zod_1.z.array(homeSectionEnum).optional(),
         dealEndsAt: zod_1.z.string().optional(),
-        status: zod_1.z.enum(['published', 'draft']).optional(),
+        status: zod_1.z
+            .enum(['published', 'pending_approval', 'rejected', 'draft'])
+            .optional(),
+        rejectionReason: zod_1.z.string().trim().max(400).optional(),
         isHot: zod_1.z.boolean().optional(),
     }),
 });
@@ -67,9 +70,16 @@ const publishFbPostValidationSchema = zod_1.z.object({
         language: zod_1.z.enum(['banglish', 'bn', 'en']).optional(),
     }),
 });
+const approvalValidationSchema = zod_1.z.object({
+    body: zod_1.z.object({
+        status: zod_1.z.enum(['published', 'rejected']),
+        rejectionReason: zod_1.z.string().trim().max(400).optional(),
+    }),
+});
 exports.ProductValidation = {
     createProductValidationSchema,
     updateProductValidationSchema,
     generateFbCaptionValidationSchema,
     publishFbPostValidationSchema,
+    approvalValidationSchema,
 };

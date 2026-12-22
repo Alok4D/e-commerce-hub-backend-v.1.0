@@ -27,6 +27,27 @@ const registerValidationSchema = zod_1.z.object({
         path: ['name'],
     }),
 });
+const vendorRegisterValidationSchema = zod_1.z.object({
+    body: zod_1.z
+        .object({
+        name: zod_1.z.string().trim().min(2).max(80).optional(),
+        fullName: zod_1.z.string().trim().min(2).max(80).optional(),
+        email: emailField,
+        password: passwordField,
+        shopName: zod_1.z
+            .string({ message: 'Shop name is required' })
+            .trim()
+            .min(2, { message: 'Shop name must be at least 2 characters' })
+            .max(100),
+        businessPhone: zod_1.z.string().trim().max(30).optional(),
+        businessAddress: zod_1.z.string().trim().max(300).optional(),
+        description: zod_1.z.string().trim().max(1000).optional(),
+    })
+        .refine((data) => Boolean(data.name || data.fullName), {
+        message: 'Owner full name is required',
+        path: ['name'],
+    }),
+});
 const loginValidationSchema = zod_1.z.object({
     body: zod_1.z.object({
         email: emailField,
@@ -92,6 +113,7 @@ const resetPasswordValidationSchema = zod_1.z.object({
 });
 exports.AuthValidation = {
     registerValidationSchema,
+    vendorRegisterValidationSchema,
     loginValidationSchema,
     googleLoginValidationSchema,
     changePasswordValidationSchema,
