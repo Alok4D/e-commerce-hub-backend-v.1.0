@@ -6,8 +6,8 @@ const storefrontSettingSchema = new mongoose_1.Schema({
     key: { type: String, required: true, unique: true, default: 'default' },
     heroVariant: {
         type: String,
-        enum: ['home10', 'home6', 'both'],
-        default: 'both',
+        enum: ['home10', 'home6', 'home2', 'both'],
+        default: 'home2',
     },
 }, { timestamps: true });
 exports.StorefrontSetting = (0, mongoose_1.model)('StorefrontSetting', storefrontSettingSchema);

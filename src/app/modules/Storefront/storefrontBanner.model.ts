@@ -6,6 +6,7 @@ export type TBannerSlot =
   | 'super-value'
   | 'showcase'
   | 'qled'
+  | 'home2-hero'
   | 'home6-hero'
   | 'home6-spotlight'
   | 'home6-bento';
@@ -35,6 +36,7 @@ const storefrontBannerSchema = new Schema<TStorefrontBanner>(
         'super-value',
         'showcase',
         'qled',
+        'home2-hero',
         'home6-hero',
         'home6-spotlight',
         'home6-bento',

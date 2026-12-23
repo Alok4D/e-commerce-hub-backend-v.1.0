@@ -13,7 +13,7 @@ const storefront_controller_1 = require("./storefront.controller");
 const router = express_1.default.Router();
 const settingsSchema = zod_1.z.object({
     body: zod_1.z.object({
-        heroVariant: zod_1.z.enum(['home10', 'home6', 'both']),
+        heroVariant: zod_1.z.enum(['home10', 'home6', 'home2', 'both']),
     }),
 });
 router.get('/home', storefront_controller_1.StorefrontControllers.getHomeStorefrontData);

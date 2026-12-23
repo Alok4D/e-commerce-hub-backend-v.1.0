@@ -25,7 +25,7 @@ const getOrCreateSettings = () => __awaiter(void 0, void 0, void 0, function* ()
     if (!setting) {
         setting = yield storefrontSetting_model_1.StorefrontSetting.create({
             key: 'default',
-            heroVariant: 'both',
+            heroVariant: 'home2',
         });
     }
     return setting;

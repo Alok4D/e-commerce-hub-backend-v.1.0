@@ -12,6 +12,7 @@ const storefrontBannerSchema = new mongoose_1.Schema({
             'super-value',
             'showcase',
             'qled',
+            'home2-hero',
             'home6-hero',
             'home6-spotlight',
             'home6-bento',

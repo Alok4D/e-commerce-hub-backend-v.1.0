@@ -11,7 +11,7 @@ const getOrCreateSettings = async () => {
   if (!setting) {
     setting = await StorefrontSetting.create({
       key: 'default',
-      heroVariant: 'both',
+      heroVariant: 'home2',
     });
   }
   return setting;

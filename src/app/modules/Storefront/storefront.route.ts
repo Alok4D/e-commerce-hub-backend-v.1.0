@@ -9,7 +9,7 @@ const router = express.Router();
 
 const settingsSchema = z.object({
   body: z.object({
-    heroVariant: z.enum(['home10', 'home6', 'both']),
+    heroVariant: z.enum(['home10', 'home6', 'home2', 'both']),
   }),
 });
 
