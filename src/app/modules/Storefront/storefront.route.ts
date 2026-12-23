@@ -8,9 +8,14 @@ import { StorefrontControllers } from './storefront.controller';
 const router = express.Router();
 
 const settingsSchema = z.object({
-  body: z.object({
-    heroVariant: z.enum(['home10', 'home6', 'home2', 'both']),
-  }),
+  body: z
+    .object({
+      heroVariant: z.enum(['home10', 'home6', 'home2', 'both']).optional(),
+      productCardVariant: z.enum(['digic', 'elehaus']).optional(),
+    })
+    .refine((d) => Boolean(d.heroVariant || d.productCardVariant), {
+      message: 'Provide heroVariant or productCardVariant to update.',
+    }),
 });
 
 router.get('/home', StorefrontControllers.getHomeStorefrontData);

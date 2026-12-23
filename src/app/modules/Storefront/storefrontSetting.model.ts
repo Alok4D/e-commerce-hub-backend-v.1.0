@@ -1,10 +1,12 @@
 import { Schema, model } from 'mongoose';
 
 export type THeroVariant = 'home10' | 'home6' | 'home2' | 'both';
+export type TProductCardVariant = 'digic' | 'elehaus';
 
 export interface TStorefrontSetting {
   key: string;
   heroVariant: THeroVariant;
+  productCardVariant: TProductCardVariant;
 }
 
 const storefrontSettingSchema = new Schema<TStorefrontSetting>(
@@ -14,6 +16,11 @@ const storefrontSettingSchema = new Schema<TStorefrontSetting>(
       type: String,
       enum: ['home10', 'home6', 'home2', 'both'],
       default: 'home2',
+    },
+    productCardVariant: {
+      type: String,
+      enum: ['digic', 'elehaus'],
+      default: 'elehaus',
     },
   },
   { timestamps: true },

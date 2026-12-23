@@ -3,7 +3,11 @@ import { Brand } from '../Brand/brand.model';
 import { Category } from '../Category/category.model';
 import { Product } from '../Product/product.model';
 import { StorefrontBanner, TStorefrontBanner } from './storefrontBanner.model';
-import { StorefrontSetting, THeroVariant } from './storefrontSetting.model';
+import {
+  StorefrontSetting,
+  THeroVariant,
+  TProductCardVariant,
+} from './storefrontSetting.model';
 import AppError from '../../errors/AppError';
 
 const getOrCreateSettings = async () => {
@@ -12,6 +16,7 @@ const getOrCreateSettings = async () => {
     setting = await StorefrontSetting.create({
       key: 'default',
       heroVariant: 'home2',
+      productCardVariant: 'elehaus',
     });
   }
   return setting;
@@ -38,6 +43,7 @@ const getHomeStorefrontData = async () => {
     banners,
     settings: {
       heroVariant: setting.heroVariant,
+      productCardVariant: setting.productCardVariant || 'elehaus',
     },
     categories,
     brands,
@@ -64,18 +70,29 @@ const getAdminStorefrontData = async () => {
     banners,
     settings: {
       heroVariant: setting.heroVariant,
+      productCardVariant: setting.productCardVariant || 'elehaus',
     },
   };
 };
 
-const updateSettings = async (heroVariant: THeroVariant) => {
+const updateSettings = async (payload: {
+  heroVariant?: THeroVariant;
+  productCardVariant?: TProductCardVariant;
+}) => {
+  const updateFields: Record<string, string> = {};
+  if (payload.heroVariant) updateFields.heroVariant = payload.heroVariant;
+  if (payload.productCardVariant) {
+    updateFields.productCardVariant = payload.productCardVariant;
+  }
+
   const updated = await StorefrontSetting.findOneAndUpdate(
     { key: 'default' },
-    { $set: { heroVariant } },
+    { $set: updateFields },
     { upsert: true, new: true, runValidators: true },
   );
   return {
     heroVariant: updated.heroVariant,
+    productCardVariant: updated.productCardVariant || 'elehaus',
   };
 };
 

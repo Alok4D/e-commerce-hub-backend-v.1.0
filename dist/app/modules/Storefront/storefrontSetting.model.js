@@ -9,5 +9,10 @@ const storefrontSettingSchema = new mongoose_1.Schema({
         enum: ['home10', 'home6', 'home2', 'both'],
         default: 'home2',
     },
+    productCardVariant: {
+        type: String,
+        enum: ['digic', 'elehaus'],
+        default: 'elehaus',
+    },
 }, { timestamps: true });
 exports.StorefrontSetting = (0, mongoose_1.model)('StorefrontSetting', storefrontSettingSchema);

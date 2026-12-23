@@ -26,6 +26,7 @@ const getOrCreateSettings = () => __awaiter(void 0, void 0, void 0, function* ()
         setting = yield storefrontSetting_model_1.StorefrontSetting.create({
             key: 'default',
             heroVariant: 'home2',
+            productCardVariant: 'elehaus',
         });
     }
     return setting;
@@ -47,6 +48,7 @@ const getHomeStorefrontData = () => __awaiter(void 0, void 0, void 0, function* 
         banners,
         settings: {
             heroVariant: setting.heroVariant,
+            productCardVariant: setting.productCardVariant || 'elehaus',
         },
         categories,
         brands,
@@ -71,13 +73,21 @@ const getAdminStorefrontData = () => __awaiter(void 0, void 0, void 0, function*
         banners,
         settings: {
             heroVariant: setting.heroVariant,
+            productCardVariant: setting.productCardVariant || 'elehaus',
         },
     };
 });
-const updateSettings = (heroVariant) => __awaiter(void 0, void 0, void 0, function* () {
-    const updated = yield storefrontSetting_model_1.StorefrontSetting.findOneAndUpdate({ key: 'default' }, { $set: { heroVariant } }, { upsert: true, new: true, runValidators: true });
+const updateSettings = (payload) => __awaiter(void 0, void 0, void 0, function* () {
+    const updateFields = {};
+    if (payload.heroVariant)
+        updateFields.heroVariant = payload.heroVariant;
+    if (payload.productCardVariant) {
+        updateFields.productCardVariant = payload.productCardVariant;
+    }
+    const updated = yield storefrontSetting_model_1.StorefrontSetting.findOneAndUpdate({ key: 'default' }, { $set: updateFields }, { upsert: true, new: true, runValidators: true });
     return {
         heroVariant: updated.heroVariant,
+        productCardVariant: updated.productCardVariant || 'elehaus',
     };
 });
 const createBanner = (payload) => __awaiter(void 0, void 0, void 0, function* () {

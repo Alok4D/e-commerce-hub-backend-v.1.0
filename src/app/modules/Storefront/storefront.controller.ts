@@ -24,11 +24,11 @@ const getAdminStorefrontData = catchAsync(async (_req, res) => {
 });
 
 const updateSettings = catchAsync(async (req, res) => {
-  const result = await StorefrontServices.updateSettings(req.body.heroVariant);
+  const result = await StorefrontServices.updateSettings(req.body);
   sendResponse(res, {
     statusCode: httpStatus.OK,
     success: true,
-    message: 'Active banner variant updated successfully!',
+    message: 'Storefront variant settings updated successfully!',
     data: result,
   });
 });

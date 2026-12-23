@@ -36,11 +36,11 @@ const getAdminStorefrontData = (0, catchAsync_1.default)((_req, res) => __awaite
     });
 }));
 const updateSettings = (0, catchAsync_1.default)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    const result = yield storefront_service_1.StorefrontServices.updateSettings(req.body.heroVariant);
+    const result = yield storefront_service_1.StorefrontServices.updateSettings(req.body);
     (0, sendResponse_1.default)(res, {
         statusCode: http_status_1.default.OK,
         success: true,
-        message: 'Active banner variant updated successfully!',
+        message: 'Storefront variant settings updated successfully!',
         data: result,
     });
 }));
