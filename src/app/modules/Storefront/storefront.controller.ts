@@ -44,7 +44,7 @@ const createBanner = catchAsync(async (req, res) => {
 });
 
 const updateBanner = catchAsync(async (req, res) => {
-  const result = await StorefrontServices.updateBanner(req.params.id, req.body);
+  const result = await StorefrontServices.updateBanner(String(req.params.id), req.body);
   sendResponse(res, {
     statusCode: httpStatus.OK,
     success: true,
@@ -54,7 +54,7 @@ const updateBanner = catchAsync(async (req, res) => {
 });
 
 const deleteBanner = catchAsync(async (req, res) => {
-  await StorefrontServices.deleteBanner(req.params.id);
+  await StorefrontServices.deleteBanner(String(req.params.id));
   sendResponse(res, {
     statusCode: httpStatus.OK,
     success: true,

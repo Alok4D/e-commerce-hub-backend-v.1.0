@@ -39,7 +39,7 @@ router.post(
   '/toggle/:productId',
   auth(USER_ROLE.user, USER_ROLE.admin),
   catchAsync(async (req, res) => {
-    const { productId } = req.params;
+    const productId = String(req.params.productId);
     let doc = await Wishlist.findOne({ user: req.user.userId });
     if (!doc) {
       doc = await Wishlist.create({ user: req.user.userId, products: [] });

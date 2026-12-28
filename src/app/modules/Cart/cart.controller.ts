@@ -29,7 +29,7 @@ const upsertItem = catchAsync(async (req, res) => {
 const removeItem = catchAsync(async (req, res) => {
   const result = await CartServices.removeCartItem(
     req.user.userId,
-    req.params.productId,
+    String(req.params.productId),
   );
   sendResponse(res, {
     statusCode: httpStatus.OK,

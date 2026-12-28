@@ -58,7 +58,7 @@ const requestPayout = catchAsync(async (req, res) => {
 
 const getPublicStore = catchAsync(async (req, res) => {
   const result = await VendorServices.getPublicStoreBySlug(
-    req.params.slug,
+    String(req.params.slug),
     req.query,
   );
   sendResponse(res, {
@@ -82,7 +82,7 @@ const getAllVendorsAdmin = catchAsync(async (req, res) => {
 });
 
 const adminUpdateVendor = catchAsync(async (req, res) => {
-  const result = await VendorServices.adminUpdateVendor(req.params.id, req.body);
+  const result = await VendorServices.adminUpdateVendor(String(req.params.id), req.body);
   sendResponse(res, {
     statusCode: httpStatus.OK,
     success: true,
@@ -103,7 +103,7 @@ const getAllPayoutsAdmin = catchAsync(async (_req, res) => {
 
 const adminProcessPayout = catchAsync(async (req, res) => {
   const result = await VendorServices.adminProcessPayout(
-    req.params.id,
+    String(req.params.id),
     req.body,
   );
   sendResponse(res, {

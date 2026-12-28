@@ -114,7 +114,7 @@ router.get(
     const result = await checkUserReviewEligibility(
       req.user.userId,
       req.user.email,
-      req.params.productId,
+      String(req.params.productId),
     );
     sendResponse(res, {
       statusCode: httpStatus.OK,

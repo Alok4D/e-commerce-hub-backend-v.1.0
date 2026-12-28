@@ -127,7 +127,7 @@ router.patch(
     const result = await OrderServices.cancelMyOrder(
       req.user.userId,
       req.user.email,
-      req.params.id,
+      String(req.params.id),
     );
     sendResponse(res, {
       statusCode: httpStatus.OK,
@@ -162,7 +162,7 @@ router.patch(
   catchAsync(async (req, res) => {
     const result = await OrderServices.updateVendorOrderStatus(
       req.user.userId,
-      req.params.id,
+      String(req.params.id),
       req.body.orderStatus,
     );
     sendResponse(res, {
@@ -207,7 +207,7 @@ router.patch(
   auth(USER_ROLE.admin),
   catchAsync(async (req, res) => {
     const result = await OrderServices.updateOrderStatusAdmin(
-      req.params.id,
+      String(req.params.id),
       req.body,
     );
     sendResponse(res, {

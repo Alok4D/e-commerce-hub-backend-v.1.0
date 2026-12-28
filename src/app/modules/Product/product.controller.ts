@@ -33,7 +33,7 @@ const getVendorProducts = catchAsync(async (req, res) => {
 });
 
 const getProductBySlug = catchAsync(async (req, res) => {
-  const result = await ProductServices.getProductBySlug(req.params.slug);
+  const result = await ProductServices.getProductBySlug(String(req.params.slug));
   sendResponse(res, {
     statusCode: httpStatus.OK,
     success: true,
@@ -59,7 +59,7 @@ const createProduct = catchAsync(async (req, res) => {
 });
 
 const updateProduct = catchAsync(async (req, res) => {
-  const result = await ProductServices.updateProduct(req.params.id, req.body, {
+  const result = await ProductServices.updateProduct(String(req.params.id), req.body, {
     userId: req.user.userId,
     role: req.user.role,
   });
@@ -73,7 +73,7 @@ const updateProduct = catchAsync(async (req, res) => {
 
 const approveOrRejectProduct = catchAsync(async (req, res) => {
   const result = await ProductServices.approveOrRejectProduct(
-    req.params.id,
+    String(req.params.id),
     req.body.status,
     req.body.rejectionReason,
   );
@@ -89,7 +89,7 @@ const approveOrRejectProduct = catchAsync(async (req, res) => {
 });
 
 const deleteProduct = catchAsync(async (req, res) => {
-  await ProductServices.deleteProduct(req.params.id, {
+  await ProductServices.deleteProduct(String(req.params.id), {
     userId: req.user.userId,
     role: req.user.role,
   });
@@ -136,7 +136,7 @@ const generateFacebookCaption = catchAsync(async (req, res) => {
 
 const publishToFacebook = catchAsync(async (req, res) => {
   const result = await publishProductToFacebookPage({
-    productId: req.params.id,
+    productId: String(req.params.id),
     caption: req.body?.caption,
     language: req.body?.language,
   });

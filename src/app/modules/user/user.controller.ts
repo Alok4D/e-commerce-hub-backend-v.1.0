@@ -38,7 +38,7 @@ const getAllUsers = catchAsync(async (req, res) => {
 });
 
 const getSingleUser = catchAsync(async (req, res) => {
-  const result = await UserServices.getSingleUserFromDB(req.params.id);
+  const result = await UserServices.getSingleUserFromDB(String(req.params.id));
 
   sendResponse(res, {
     statusCode: httpStatus.OK,
@@ -51,7 +51,7 @@ const getSingleUser = catchAsync(async (req, res) => {
 const changeStatus = catchAsync(async (req, res) => {
   const result = await UserServices.changeUserStatus(
     req.user.userId,
-    req.params.id,
+    String(req.params.id),
     req.body,
   );
 
@@ -66,7 +66,7 @@ const changeStatus = catchAsync(async (req, res) => {
 const changeRole = catchAsync(async (req, res) => {
   const result = await UserServices.changeUserRole(
     req.user.userId,
-    req.params.id,
+    String(req.params.id),
     req.body,
   );
 

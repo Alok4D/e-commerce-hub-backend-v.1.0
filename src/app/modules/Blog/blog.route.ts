@@ -45,7 +45,7 @@ router.get(
 router.get(
   '/:slug',
   catchAsync(async (req, res) => {
-    const post = await Blog.findOne({ slug: req.params.slug.toLowerCase() });
+    const post = await Blog.findOne({ slug: String(req.params.slug).toLowerCase() });
     if (!post) {
       throw new AppError(httpStatus.NOT_FOUND, 'Blog post not found!');
     }
@@ -62,7 +62,7 @@ router.post(
   '/:slug/comments',
   validateRequest(commentSchema),
   catchAsync(async (req, res) => {
-    const post = await Blog.findOne({ slug: req.params.slug.toLowerCase() });
+    const post = await Blog.findOne({ slug: String(req.params.slug).toLowerCase() });
     if (!post) {
       throw new AppError(httpStatus.NOT_FOUND, 'Blog post not found!');
     }

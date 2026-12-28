@@ -26,7 +26,7 @@ const createAddress = catchAsync(async (req, res) => {
 const updateAddress = catchAsync(async (req, res) => {
   const result = await AddressServices.updateAddress(
     req.user.userId,
-    req.params.id,
+    String(req.params.id),
     req.body,
   );
   sendResponse(res, {
@@ -40,7 +40,7 @@ const updateAddress = catchAsync(async (req, res) => {
 const setDefaultAddress = catchAsync(async (req, res) => {
   const result = await AddressServices.setDefaultAddress(
     req.user.userId,
-    req.params.id,
+    String(req.params.id),
   );
   sendResponse(res, {
     statusCode: httpStatus.OK,
@@ -51,7 +51,7 @@ const setDefaultAddress = catchAsync(async (req, res) => {
 });
 
 const deleteAddress = catchAsync(async (req, res) => {
-  await AddressServices.deleteAddress(req.user.userId, req.params.id);
+  await AddressServices.deleteAddress(req.user.userId, String(req.params.id));
   sendResponse(res, {
     statusCode: httpStatus.OK,
     success: true,

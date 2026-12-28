@@ -24,7 +24,7 @@ const createBrand = catchAsync(async (req, res) => {
 });
 
 const updateBrand = catchAsync(async (req, res) => {
-  const result = await BrandServices.updateBrand(req.params.id, req.body);
+  const result = await BrandServices.updateBrand(String(req.params.id), req.body);
   sendResponse(res, {
     statusCode: httpStatus.OK,
     success: true,
@@ -34,7 +34,7 @@ const updateBrand = catchAsync(async (req, res) => {
 });
 
 const deleteBrand = catchAsync(async (req, res) => {
-  await BrandServices.deleteBrand(req.params.id);
+  await BrandServices.deleteBrand(String(req.params.id));
   sendResponse(res, {
     statusCode: httpStatus.OK,
     success: true,
