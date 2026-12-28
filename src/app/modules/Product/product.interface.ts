@@ -8,7 +8,14 @@ export type THomeSectionKey =
   | 'laptops'
   | 'mobiles'
   | 'tv-theater'
-  | 'hot-accessories';
+  | 'hot-accessories'
+  | 'elehaus-daily-deals'
+  | 'elehaus-daily-audio'
+  | 'elehaus-daily-gaming'
+  | 'elehaus-daily-headphone'
+  | 'elehaus-bestseller-audio'
+  | 'elehaus-bestseller-gaming'
+  | 'elehaus-bestseller-headphone';
 
 export interface TProduct {
   _id?: Types.ObjectId;
@@ -41,6 +48,8 @@ export interface TProduct {
   colors: string[];
   storageOptions: string[];
   homeSections: THomeSectionKey[];
+  sectionOrder?: Record<string, number>;
+  badgeLabel?: string;
   dealEndsAt?: Date;
   rating: number;
   reviewsCount: number;

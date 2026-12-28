@@ -16,6 +16,8 @@ const storefrontBannerSchema = new mongoose_1.Schema({
             'home6-hero',
             'home6-spotlight',
             'home6-bento',
+            'elehaus-promo-3',
+            'elehaus-promo-2',
         ],
         required: true,
     },

@@ -9,7 +9,9 @@ export type TBannerSlot =
   | 'home2-hero'
   | 'home6-hero'
   | 'home6-spotlight'
-  | 'home6-bento';
+  | 'home6-bento'
+  | 'elehaus-promo-3'
+  | 'elehaus-promo-2';
 
 export interface TStorefrontBanner {
   key: string;
@@ -40,6 +42,8 @@ const storefrontBannerSchema = new Schema<TStorefrontBanner>(
         'home6-hero',
         'home6-spotlight',
         'home6-bento',
+        'elehaus-promo-3',
+        'elehaus-promo-2',
       ],
       required: true,
     },

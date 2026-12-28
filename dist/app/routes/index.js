@@ -9,6 +9,7 @@ const cart_route_1 = require("../modules/Cart/cart.route");
 const category_route_1 = require("../modules/Category/category.route");
 const contact_route_1 = require("../modules/Contact/contact.route");
 const coupon_route_1 = require("../modules/Coupon/coupon.route");
+const newsletter_route_1 = require("../modules/Newsletter/newsletter.route");
 const order_route_1 = require("../modules/Order/order.route");
 const payment_route_1 = require("../modules/Payment/payment.route");
 const product_route_1 = require("../modules/Product/product.route");
@@ -37,6 +38,7 @@ const moduleRoutes = [
     { path: '/reviews', route: review_route_1.ReviewRoutes },
     { path: '/blogs', route: blog_route_1.BlogRoutes },
     { path: '/contact', route: contact_route_1.ContactRoutes },
+    { path: '/newsletter', route: newsletter_route_1.NewsletterRoutes },
 ];
 moduleRoutes.forEach((route) => router.use(route.path, route.route));
 exports.default = router;

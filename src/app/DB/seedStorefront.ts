@@ -9,6 +9,7 @@ import { Product } from '../modules/Product/product.model';
 import { Review } from '../modules/Review/review.model';
 import { StorefrontBanner } from '../modules/Storefront/storefrontBanner.model';
 import { StorefrontSetting } from '../modules/Storefront/storefrontSetting.model';
+import { seedElehausSections } from './seedElehausSections';
 
 const SEED_CATEGORIES = [
   {
@@ -1392,6 +1393,8 @@ export const seedStorefront = async () => {
     );
   }
   console.log('Ensured storefront blog posts.');
+
+  await seedElehausSections();
 };
 
 // Allow standalone CLI execution: `npx ts-node src/app/DB/seedStorefront.ts`

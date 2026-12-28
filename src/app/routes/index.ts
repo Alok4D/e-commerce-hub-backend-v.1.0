@@ -7,6 +7,7 @@ import { CartRoutes } from '../modules/Cart/cart.route';
 import { CategoryRoutes } from '../modules/Category/category.route';
 import { ContactRoutes } from '../modules/Contact/contact.route';
 import { CouponRoutes } from '../modules/Coupon/coupon.route';
+import { NewsletterRoutes } from '../modules/Newsletter/newsletter.route';
 import { OrderRoutes } from '../modules/Order/order.route';
 import { PaymentRoutes } from '../modules/Payment/payment.route';
 import { ProductRoutes } from '../modules/Product/product.route';
@@ -37,6 +38,7 @@ const moduleRoutes = [
   { path: '/reviews', route: ReviewRoutes },
   { path: '/blogs', route: BlogRoutes },
   { path: '/contact', route: ContactRoutes },
+  { path: '/newsletter', route: NewsletterRoutes },
 ];
 
 moduleRoutes.forEach((route) => router.use(route.path, route.route));

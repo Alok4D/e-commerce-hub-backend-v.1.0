@@ -24,6 +24,7 @@ const product_model_1 = require("../modules/Product/product.model");
 const review_model_1 = require("../modules/Review/review.model");
 const storefrontBanner_model_1 = require("../modules/Storefront/storefrontBanner.model");
 const storefrontSetting_model_1 = require("../modules/Storefront/storefrontSetting.model");
+const seedElehausSections_1 = require("./seedElehausSections");
 const SEED_CATEGORIES = [
     {
         name: 'Accessories',
@@ -1319,6 +1320,7 @@ const seedStorefront = () => __awaiter(void 0, void 0, void 0, function* () {
         yield blog_model_1.Blog.updateOne({ slug: post.slug }, { $setOnInsert: post }, { upsert: true });
     }
     console.log('Ensured storefront blog posts.');
+    yield (0, seedElehausSections_1.seedElehausSections)();
 });
 exports.seedStorefront = seedStorefront;
 // Allow standalone CLI execution: `npx ts-node src/app/DB/seedStorefront.ts`

@@ -7,15 +7,30 @@ import { StorefrontControllers } from './storefront.controller';
 
 const router = express.Router();
 
+const footerSchema = z.object({
+  newsletterTitle: z.string().trim().min(1).max(160).optional(),
+  newsletterSubtitle: z.string().trim().min(1).max(240).optional(),
+  appDesc: z.string().trim().min(1).max(240).optional(),
+  contactEmail: z.string().trim().email().optional(),
+  contactAddressLine1: z.string().trim().min(1).max(160).optional(),
+  contactAddressLine2: z.string().trim().max(160).optional(),
+  contactPhones: z.array(z.string().trim().min(1).max(40)).max(5).optional(),
+  copyrightBrand: z.string().trim().min(1).max(60).optional(),
+});
+
 const settingsSchema = z.object({
   body: z
     .object({
       heroVariant: z.enum(['home10', 'home6', 'home2', 'both']).optional(),
       productCardVariant: z.enum(['digic', 'elehaus']).optional(),
+      footer: footerSchema.optional(),
     })
-    .refine((d) => Boolean(d.heroVariant || d.productCardVariant), {
-      message: 'Provide heroVariant or productCardVariant to update.',
-    }),
+    .refine(
+      (d) => Boolean(d.heroVariant || d.productCardVariant || d.footer),
+      {
+        message: 'Provide heroVariant, productCardVariant, or footer to update.',
+      },
+    ),
 });
 
 router.get('/home', StorefrontControllers.getHomeStorefrontData);

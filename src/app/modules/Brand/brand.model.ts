@@ -23,6 +23,16 @@ const brandSchema = new Schema<TBrand>(
       type: String,
       default: '',
     },
+    brandGroup: {
+      type: String,
+      enum: ['digic', 'elehaus', 'both'],
+      default: 'digic',
+      index: true,
+    },
+    sortOrder: {
+      type: Number,
+      default: 0,
+    },
     isActive: {
       type: Boolean,
       default: true,

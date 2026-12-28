@@ -11,14 +11,25 @@ const validateRequest_1 = __importDefault(require("../../middlwares/validateRequ
 const user_constant_1 = require("../user/user.constant");
 const storefront_controller_1 = require("./storefront.controller");
 const router = express_1.default.Router();
+const footerSchema = zod_1.z.object({
+    newsletterTitle: zod_1.z.string().trim().min(1).max(160).optional(),
+    newsletterSubtitle: zod_1.z.string().trim().min(1).max(240).optional(),
+    appDesc: zod_1.z.string().trim().min(1).max(240).optional(),
+    contactEmail: zod_1.z.string().trim().email().optional(),
+    contactAddressLine1: zod_1.z.string().trim().min(1).max(160).optional(),
+    contactAddressLine2: zod_1.z.string().trim().max(160).optional(),
+    contactPhones: zod_1.z.array(zod_1.z.string().trim().min(1).max(40)).max(5).optional(),
+    copyrightBrand: zod_1.z.string().trim().min(1).max(60).optional(),
+});
 const settingsSchema = zod_1.z.object({
     body: zod_1.z
         .object({
         heroVariant: zod_1.z.enum(['home10', 'home6', 'home2', 'both']).optional(),
         productCardVariant: zod_1.z.enum(['digic', 'elehaus']).optional(),
+        footer: footerSchema.optional(),
     })
-        .refine((d) => Boolean(d.heroVariant || d.productCardVariant), {
-        message: 'Provide heroVariant or productCardVariant to update.',
+        .refine((d) => Boolean(d.heroVariant || d.productCardVariant || d.footer), {
+        message: 'Provide heroVariant, productCardVariant, or footer to update.',
     }),
 });
 router.get('/home', storefront_controller_1.StorefrontControllers.getHomeStorefrontData);

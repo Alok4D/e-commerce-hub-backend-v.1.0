@@ -11,6 +11,13 @@ const homeSectionEnum = zod_1.z.enum([
     'mobiles',
     'tv-theater',
     'hot-accessories',
+    'elehaus-daily-deals',
+    'elehaus-daily-audio',
+    'elehaus-daily-gaming',
+    'elehaus-daily-headphone',
+    'elehaus-bestseller-audio',
+    'elehaus-bestseller-gaming',
+    'elehaus-bestseller-headphone',
 ]);
 const createProductValidationSchema = zod_1.z.object({
     body: zod_1.z.object({
@@ -37,6 +44,8 @@ const createProductValidationSchema = zod_1.z.object({
         colors: zod_1.z.array(zod_1.z.string().trim()).optional(),
         storageOptions: zod_1.z.array(zod_1.z.string().trim()).optional(),
         homeSections: zod_1.z.array(homeSectionEnum).optional(),
+        sectionOrder: zod_1.z.record(zod_1.z.string(), zod_1.z.number()).optional(),
+        badgeLabel: zod_1.z.string().trim().max(30).optional(),
         dealEndsAt: zod_1.z.string().optional(),
         status: zod_1.z
             .enum(['published', 'pending_approval', 'rejected', 'draft'])

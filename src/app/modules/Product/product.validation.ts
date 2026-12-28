@@ -9,6 +9,13 @@ const homeSectionEnum = z.enum([
   'mobiles',
   'tv-theater',
   'hot-accessories',
+  'elehaus-daily-deals',
+  'elehaus-daily-audio',
+  'elehaus-daily-gaming',
+  'elehaus-daily-headphone',
+  'elehaus-bestseller-audio',
+  'elehaus-bestseller-gaming',
+  'elehaus-bestseller-headphone',
 ]);
 
 const createProductValidationSchema = z.object({
@@ -36,6 +43,8 @@ const createProductValidationSchema = z.object({
     colors: z.array(z.string().trim()).optional(),
     storageOptions: z.array(z.string().trim()).optional(),
     homeSections: z.array(homeSectionEnum).optional(),
+    sectionOrder: z.record(z.string(), z.number()).optional(),
+    badgeLabel: z.string().trim().max(30).optional(),
     dealEndsAt: z.string().optional(),
     status: z
       .enum(['published', 'pending_approval', 'rejected', 'draft'])
